@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   isStaticPath,
+  getClientIp,
   getSnapshot,
   inspectAndRecord,
   setDefenseMode,
@@ -18,6 +19,7 @@ import {
   clearTelemetry,
   readBodyJson,
 } from './lib/sensor.mjs';
+import { auditDomain, getRecentAudits, saveContactMessage } from './lib/netcheck.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -174,6 +176,31 @@ const server = http.createServer(async (req, res) => {
       lastSyncAt = Date.now();
       broadcast('snapshot', snap);
       sendJson(res, 200, { ok: true, snapshot: snap });
+      return;
+    }
+
+    if (pathname === '/api/netcheck' && req.method === 'GET') {
+      if (parsedUrl.searchParams.get('recent') === '1') {
+        const recent = await getRecentAudits(8);
+        sendJson(res, 200, { ok: true, ...recent });
+        return;
+      }
+      const domain = parsedUrl.searchParams.get('domain') || '';
+      const result = await auditDomain(domain);
+      sendJson(res, result.ok ? 200 : 400, result);
+      return;
+    }
+
+    if (pathname === '/api/contact' && req.method === 'POST') {
+      const body = await readBodyJson(req);
+      const result = await saveContactMessage({
+        name: body.name,
+        email: body.email,
+        topic: body.topic,
+        message: body.message,
+        ip: getClientIp(req),
+      });
+      sendJson(res, result.ok ? 200 : 400, result);
       return;
     }
 

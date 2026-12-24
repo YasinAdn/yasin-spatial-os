@@ -64,3 +64,34 @@ CREATE INDEX IF NOT EXISTS idx_soc_hits_lookup
 
 CREATE INDEX IF NOT EXISTS idx_soc_hits_recent
   ON soc_hits (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS soc_audits (
+  id BIGSERIAL PRIMARY KEY,
+  domain TEXT NOT NULL,
+  grade TEXT NOT NULL,
+  score INT NOT NULL,
+  ipv4 TEXT,
+  tls_protocol TEXT,
+  tls_issuer TEXT,
+  tls_days_left INT,
+  has_spf BOOLEAN NOT NULL DEFAULT FALSE,
+  has_dmarc BOOLEAN NOT NULL DEFAULT FALSE,
+  latency_ms DOUBLE PRECISION NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_soc_audits_created_at
+  ON soc_audits (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS soc_messages (
+  id BIGSERIAL PRIMARY KEY,
+  sender_name TEXT NOT NULL,
+  sender_email TEXT,
+  topic TEXT NOT NULL,
+  message TEXT NOT NULL,
+  ip TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_soc_messages_created_at
+  ON soc_messages (created_at DESC);

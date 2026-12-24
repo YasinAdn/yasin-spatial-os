@@ -591,6 +591,7 @@ export function mountLabsApp(container, ctx) {
           <button type="button" class="chip active" data-labs-tab="crypto">AES-256-GCM Vault</button>
           <button type="button" class="chip" data-labs-tab="password">Password Maker</button>
           <button type="button" class="chip" data-labs-tab="hash">HashLab (Hashcat)</button>
+          <button type="button" class="chip" data-labs-tab="netcheck">Domain &amp; DNS Auditor</button>
           <button type="button" class="chip" data-labs-tab="subnet">CIDR &amp; VLSM</button>
         </div>
         <span class="labs-badge">100% CLIENT-SIDE · CSPRNG</span>
@@ -759,7 +760,37 @@ export function mountLabsApp(container, ctx) {
         </div>
       </section>
 
-      <!-- TAB 4: CISCO CIDR & VLSM CALCULATOR -->
+      <!-- TAB 4: LIVE DOMAIN SECURITY & DNS AUDITOR -->
+      <section class="labs-pane" data-labs-pane="netcheck">
+        <div class="labs-card">
+          <div class="net-bar">
+            <input type="text" class="field-input labs-mono" id="labNetDomainInput" value="yasin-spatial-os.vercel.app" placeholder="Enter domain (e.g. cloudflare.com)" autocomplete="off" />
+            <button type="button" class="action-btn primary" id="labNetRunBtn">Run Live Audit</button>
+          </div>
+          <div class="labs-presets" style="margin-top:2px;">
+            <button type="button" class="chip" data-net-preset="yasin-spatial-os.vercel.app">yasin-spatial-os.vercel.app</button>
+            <button type="button" class="chip" data-net-preset="cloudflare.com">cloudflare.com</button>
+            <button type="button" class="chip" data-net-preset="github.com">github.com</button>
+            <button type="button" class="chip" data-net-preset="neon.tech">neon.tech</button>
+          </div>
+        </div>
+
+        <div id="labNetResults">
+          <div class="crypto-status">
+            <span class="crypto-dot"></span>
+            <span>Enter any public domain and click "Run Live Audit" to check DNS, TLS certificate, SPF/DMARC, and HTTP Security Headers (results persisted to Neon Postgres).</span>
+          </div>
+        </div>
+
+        <div class="labs-card" id="labNetRecentCard" style="display:none;">
+          <div class="labs-card-head">
+            <span>RECENT AUDITS (NEON POSTGRES)</span>
+          </div>
+          <div class="net-recent-bar" id="labNetRecentBar"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: CISCO CIDR & VLSM CALCULATOR -->
       <section class="labs-pane" data-labs-pane="subnet">
         <div class="labs-subnet-bar">
           <input type="text" class="field-input labs-mono" id="labCidrInput" value="${lastCidr}" placeholder="e.g. 10.24.10.0/26" />
@@ -1130,7 +1161,166 @@ export function mountLabsApp(container, ctx) {
     ctx.copyText(dump, 'Copied all 8 Hashcat digests');
   });
 
-  // ── 4. Subnet & VLSM Calculator ──
+  // ── 4. Live Domain Security & DNS Auditor ──
+  const netDomainInput = container.querySelector('#labNetDomainInput');
+  const netRunBtn = container.querySelector('#labNetRunBtn');
+  const netResultsEl = container.querySelector('#labNetResults');
+  const netRecentCard = container.querySelector('#labNetRecentCard');
+  const netRecentBar = container.querySelector('#labNetRecentBar');
+
+  const gradeCls = (g) => {
+    if (g === 'A+' || g === 'A') return 'emerald';
+    if (g === 'B') return 'cyan';
+    if (g === 'C') return 'amber';
+    return 'crimson';
+  };
+
+  const renderRecentAudits = (list) => {
+    if (!Array.isArray(list) || !list.length) {
+      netRecentCard.style.display = 'none';
+      return;
+    }
+    netRecentCard.style.display = '';
+    netRecentBar.innerHTML = list.map((a) => `
+      <button type="button" class="chip ${gradeCls(a.grade)}" data-net-recent="${escapeHtml(a.domain)}">
+        <span>${escapeHtml(a.domain)}</span>
+        <b>${escapeHtml(a.grade)} (${a.score})</b>
+      </button>
+    `).join('');
+    netRecentBar.querySelectorAll('[data-net-recent]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        netDomainInput.value = btn.dataset.netRecent;
+        runDomainAudit(btn.dataset.netRecent);
+      });
+    });
+  };
+
+  const loadRecentAudits = async () => {
+    try {
+      const r = await fetch('/api/netcheck?recent=1', { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d.ok && Array.isArray(d.recentAudits)) renderRecentAudits(d.recentAudits);
+    } catch {}
+  };
+
+  const runDomainAudit = async (domainArg) => {
+    const domain = String(domainArg ?? netDomainInput.value ?? '').trim();
+    if (!domain) return;
+    netRunBtn.disabled = true;
+    netRunBtn.textContent = 'Auditing...';
+    netResultsEl.innerHTML = `<div class="crypto-status"><span class="crypto-dot"></span><span>Running live DNS, TLS certificate &amp; HTTP security header audit for <b>${escapeHtml(domain)}</b>...</span></div>`;
+    ctx.sound.playClick();
+
+    try {
+      const r = await fetch(`/api/netcheck?domain=${encodeURIComponent(domain)}`, { cache: 'no-store' });
+      const data = await r.json();
+      if (!r.ok || !data.ok) {
+        netResultsEl.innerHTML = `<div class="crypto-status fail"><span class="crypto-dot"></span><span>${escapeHtml(data.error || 'Audit failed')}</span></div>`;
+        ctx.toast(data.error || 'Audit failed', 'danger');
+        return;
+      }
+
+      const gCls = gradeCls(data.grade);
+      const tls = data.tls || {};
+      const dns = data.dns || {};
+      const hdrs = Array.isArray(data.headers) ? data.headers : [];
+
+      netResultsEl.innerHTML = `
+        <div class="net-grade-row">
+          <div class="net-grade-badge ${gCls}">
+            <div class="net-grade-letter">${escapeHtml(data.grade)}</div>
+            <div class="net-grade-score tabular">${data.score}/100</div>
+          </div>
+          <div class="net-kpi-grid">
+            <div class="soc-kpi">
+              <div class="soc-kpi-lbl">DOMAIN &amp; STORAGE</div>
+              <div class="soc-kpi-val cyan" style="font-size:12px;">${escapeHtml(data.domain)}</div>
+              <div class="soc-kpi-lbl" style="margin-top:2px;">SAVED: ${data.storage === 'neon' ? 'NEON POSTGRES' : 'MEMORY'}</div>
+            </div>
+            <div class="soc-kpi">
+              <div class="soc-kpi-lbl">TLS &amp; EXPIRY</div>
+              <div class="soc-kpi-val ${tls.available && tls.daysLeft > 14 ? 'emerald' : 'amber'}" style="font-size:12px;">
+                ${tls.available ? `${escapeHtml(tls.protocol)} · ${tls.daysLeft ?? '—'}d left` : 'Unavailable'}
+              </div>
+              <div class="soc-kpi-lbl" style="margin-top:2px;">${escapeHtml(tls.issuer || '—')}</div>
+            </div>
+            <div class="soc-kpi">
+              <div class="soc-kpi-lbl">LATENCY &amp; HTTP</div>
+              <div class="soc-kpi-val tabular" style="font-size:12px;">${data.latencyMs} ms · HTTP ${data.httpStatus}</div>
+              <div class="soc-kpi-lbl" style="margin-top:2px;">${escapeHtml(data.server || '—')}</div>
+            </div>
+            <div class="soc-kpi">
+              <div class="soc-kpi-lbl">EMAIL AUTH</div>
+              <div class="soc-kpi-val ${dns.hasSpf && dns.hasDmarc ? 'emerald' : 'amber'}" style="font-size:12px;">
+                SPF: ${dns.hasSpf ? 'PASS' : 'NO'} · DMARC: ${dns.hasDmarc ? 'PASS' : 'NO'}
+              </div>
+              <div class="soc-kpi-lbl" style="margin-top:2px;">IPv4: ${escapeHtml((dns.a || [])[0] || '—')}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="labs-grid" style="margin-top:8px;">
+          <div class="labs-card">
+            <div class="labs-card-head">
+              <span>HTTP SECURITY HEADERS (${hdrs.filter((x) => x.pass).length}/${hdrs.length} PASS)</span>
+            </div>
+            <div class="net-headers-list">
+              ${hdrs.map((c) => `
+                <div class="net-hdr-row">
+                  <span class="ev-status ${c.pass ? 'blocked' : 'logged'}">${c.pass ? 'PASS' : 'MISS'}</span>
+                  <div class="net-hdr-main">
+                    <div class="net-hdr-key">${escapeHtml(c.key)} <span class="ins-k">(+${c.points})</span></div>
+                    <div class="net-hdr-val">${escapeHtml(c.value)}</div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="labs-card">
+            <div class="labs-card-head">
+              <span>LIVE DNS RECORDS &amp; TLS CERT</span>
+            </div>
+            <div class="net-dns-grid">
+              <div class="labs-kv"><span class="ins-k">A (IPv4)</span><span class="ins-v cyan labs-mono">${escapeHtml((dns.a || []).join(', ') || '—')}</span></div>
+              <div class="labs-kv"><span class="ins-k">AAAA (IPv6)</span><span class="ins-v labs-mono">${escapeHtml((dns.aaaa || []).slice(0, 2).join(', ') || '—')}</span></div>
+              <div class="labs-kv"><span class="ins-k">NS</span><span class="ins-v labs-mono">${escapeHtml((dns.ns || []).slice(0, 3).join(', ') || '—')}</span></div>
+              <div class="labs-kv"><span class="ins-k">MX</span><span class="ins-v amber labs-mono">${escapeHtml((dns.mx || []).slice(0, 2).join(', ') || '—')}</span></div>
+              <div class="labs-kv"><span class="ins-k">DMARC</span><span class="ins-v ${dns.hasDmarc ? 'emerald' : 'crimson'} labs-mono">${escapeHtml(dns.dmarc ? dns.dmarc.slice(0, 64) : 'Not configured')}</span></div>
+              <div class="labs-kv"><span class="ins-k">TLS CIPHER</span><span class="ins-v labs-mono">${escapeHtml(tls.cipher || '—')}</span></div>
+              <div class="labs-kv"><span class="ins-k">VALID TO</span><span class="ins-v tabular">${escapeHtml(tls.validTo || '—')} (${tls.sanCount || 0} SANs)</span></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      renderRecentAudits(data.recentAudits || []);
+      ctx.toast(`Audit complete: ${data.domain} graded ${data.grade} (${data.score}/100)`);
+      ctx.sound.playWindowSnap();
+    } catch {
+      netResultsEl.innerHTML = `<div class="crypto-status fail"><span class="crypto-dot"></span><span>Unable to reach /api/netcheck.</span></div>`;
+    } finally {
+      netRunBtn.disabled = false;
+      netRunBtn.textContent = 'Run Live Audit';
+    }
+  };
+
+  netRunBtn.addEventListener('click', () => runDomainAudit());
+  netDomainInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runDomainAudit();
+    }
+  });
+  container.querySelectorAll('[data-net-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      netDomainInput.value = btn.dataset.netPreset;
+      runDomainAudit(btn.dataset.netPreset);
+    });
+  });
+
+  // ── 5. Subnet & VLSM Calculator ──
   const cidrInput = container.querySelector('#labCidrInput');
   const subnetBody = container.querySelector('#labSubnetBody');
 
@@ -1224,4 +1414,5 @@ export function mountLabsApp(container, ctx) {
   renderPassword();
   renderHashes();
   renderSubnet();
+  loadRecentAudits();
 }

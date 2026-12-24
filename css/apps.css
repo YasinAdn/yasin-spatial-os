@@ -1347,6 +1347,129 @@
   flex-shrink: 0;
 }
 
+/* ── Live Domain Security & DNS Auditor ── */
+.net-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.net-bar .field-input {
+  flex: 1;
+}
+.net-grade-row {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+.net-grade-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-card);
+  border: 1px solid var(--border-strong);
+  background: var(--glass-surface);
+  padding: 10px;
+}
+.net-grade-badge.emerald { border-color: var(--emerald-border); background: var(--emerald-soft); color: var(--emerald); }
+.net-grade-badge.cyan { border-color: var(--cyan-border); background: var(--cyan-soft); color: var(--cyan); }
+.net-grade-badge.amber { border-color: var(--amber-border); background: var(--amber-soft); color: var(--amber); }
+.net-grade-badge.crimson { border-color: var(--crimson-border); background: var(--crimson-soft); color: var(--crimson); }
+.net-grade-letter {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+}
+.net-grade-score {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  margin-top: 4px;
+  opacity: 0.9;
+}
+.net-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+.net-headers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.net-hdr-row {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: start;
+  gap: 7px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--glass-inset);
+}
+.net-hdr-main {
+  min-width: 0;
+}
+.net-hdr-key {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+.net-hdr-val {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--text-3);
+  word-break: break-all;
+}
+.net-dns-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.net-recent-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Neon Direct Comms Inbox */
+.comms-db-pill {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald-border);
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  white-space: nowrap;
+}
+.dispatch-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  gap: 8px;
+}
+.disp-receipt {
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  border: 1px solid var(--border);
+}
+.disp-receipt.ok {
+  border-color: var(--emerald-border);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+.disp-receipt.fail {
+  border-color: var(--crimson-border);
+  background: var(--crimson-soft);
+  color: var(--crimson);
+}
+
 .dossier-actions {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -2036,7 +2159,10 @@
   .subnet-grid,
   .ins-ban-form,
   .pw-kpi-row,
-  .hash-row {
+  .hash-row,
+  .net-grade-row,
+  .net-kpi-grid,
+  .dispatch-row-3 {
     grid-template-columns: 1fr;
   }
 }

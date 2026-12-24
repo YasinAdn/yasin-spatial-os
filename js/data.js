@@ -576,10 +576,10 @@ export const APPS_MANIFEST = [
   },
   {
     id: 'labs',
-    title: 'Labs // Crypto, Passwords, HashLab & Subnetter',
+    title: 'Labs // Crypto, Passwords, HashLab, DNS & Subnetter',
     shortLabel: 'Labs',
     icon: 'labs',
-    badge: '4 LABS',
+    badge: '5 LABS',
     defaultOpen: false,
     desktop: { x: 220, y: 20, w: 940, h: 635 },
     minW: 480,

@@ -381,7 +381,7 @@ export function mountCareerApp(container, ctx) {
 }
 
 /* ── 4. INTERACTIVE TERMINAL (ya-shell) ── */
-const QUICK_CMDS = ['whoami', 'pwgen 24', 'hash abc', 'subnet 10.24.10.0/26', 'ping khi-core-01', 'netstat', 'cv', 'help'];
+const QUICK_CMDS = ['whoami', 'pwgen 24', 'hash abc', 'dig cloudflare.com', 'sslcheck neon.tech', 'subnet 10.24.10.0/26', 'help'];
 
 export function mountTerminalApp(container, ctx) {
   container.innerHTML = `
@@ -443,6 +443,8 @@ export function mountTerminalApp(container, ctx) {
       print('  subnet <cidr>          Calculate Cisco mask, wildcard & usable host range');
       print('  pwgen [len]            Generate strong CSPRNG password (8-64) + entropy');
       print('  hash <text>            Compute MD5/NTLM/SHA-1/SHA-256/SHA-512 (Hashcat -m)');
+      print('  dig <domain>           Live DNS lookup (A, AAAA, MX, NS, SPF, DMARC)');
+      print('  sslcheck <domain>      Live TLS certificate & HTTP security header grade');
       print('  cv | resume            Export print-ready PDF Resume / CV');
       print('  ping khi-core-01       Real HTTP ping probe with measured RTT');
       print('  netstat                Live TCP socket & sensor counts');
@@ -543,6 +545,39 @@ export function mountTerminalApp(container, ctx) {
           print(`${r.name.padEnd(7, ' ')} (-m ${r.mode.padEnd(4, ' ')}): ${r.hash}`, r.id === 'sha256' ? 'emerald' : 'cyan');
         });
       });
+      return;
+    }
+
+    if (base === 'dig' || base === 'sslcheck') {
+      const domain = cmdLine.split(/\s+/)[1] || 'yasin-spatial-os.vercel.app';
+      print(`Querying /api/netcheck for "${domain}"...`, 'muted');
+      (async () => {
+        try {
+          const r = await fetch(`/api/netcheck?domain=${encodeURIComponent(domain)}`);
+          const d = await r.json();
+          if (!r.ok || !d.ok) {
+            print(d.error || 'Audit failed', 'crimson');
+            return;
+          }
+          if (base === 'dig') {
+            print(`; LIVE DNS (${d.domain}) [saved: ${d.storage}]`, 'cyan');
+            print(`A      : ${(d.dns?.a || []).join(', ') || '—'}`, 'emerald');
+            print(`AAAA   : ${(d.dns?.aaaa || []).join(', ') || '—'}`);
+            print(`NS     : ${(d.dns?.ns || []).join(', ') || '—'}`);
+            print(`MX     : ${(d.dns?.mx || []).join(', ') || '—'}`, 'amber');
+            print(`SPF    : ${d.dns?.spf || 'Not configured'}`);
+            print(`DMARC  : ${d.dns?.dmarc || 'Not configured'}`);
+          } else {
+            const tls = d.tls || {};
+            print(`SSL/TLS AUDIT (${d.domain}) · Grade ${d.grade} (${d.score}/100) [saved: ${d.storage}]`, d.score >= 70 ? 'emerald' : 'amber');
+            print(`Protocol : ${tls.protocol || '—'} | Cipher: ${tls.cipher || '—'}`, 'cyan');
+            print(`Issuer   : ${tls.issuer || '—'} | Valid To: ${tls.validTo || '—'} (${tls.daysLeft ?? '—'} days left)`);
+            print(`HTTP     : ${d.httpStatus} (${d.latencyMs} ms) | Server: ${d.server}`);
+          }
+        } catch {
+          print('Failed to reach /api/netcheck.', 'crimson');
+        }
+      })();
       return;
     }
 
@@ -699,8 +734,11 @@ export function mountCommsApp(container, ctx) {
   container.innerHTML = `
     <div class="comms-root">
       <div class="comms-banner">
-        <div class="comms-headline">Let's build something resilient.</div>
-        <div class="comms-sub">Cisco network architecture, security audits, or flagship 3D web experiences — reach out on any channel below.</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="comms-headline">Let's build something resilient.</div>
+          <span class="comms-db-pill">NEON POSTGRES · LIVE INBOX</span>
+        </div>
+        <div class="comms-sub">Cisco network architecture, security audits, or flagship 3D web experiences — send a direct message straight to Neon Postgres or reach out on any channel below.</div>
       </div>
 
       <div class="comms-grid">
@@ -719,16 +757,19 @@ export function mountCommsApp(container, ctx) {
       </div>
 
       <form class="dispatch-box" id="dispatchForm">
-        <div class="section-kicker" style="margin-bottom:2px;">QUICK DISPATCH COMPOSER</div>
-        <div class="dispatch-row">
+        <div class="section-kicker" style="margin-bottom:2px;">DIRECT MESSAGE INBOX (SAVED TO NEON POSTGRES)</div>
+        <div class="dispatch-row-3">
           <input type="text" class="field-input" id="dispName" placeholder="Your name" required />
-          <input type="text" class="field-input" id="dispTopic" placeholder="Topic (e.g. Cisco Audit, WebGL Site)" required />
+          <input type="email" class="field-input" id="dispEmail" placeholder="Email (optional, for reply)" />
+          <input type="text" class="field-input" id="dispTopic" placeholder="Topic (e.g. Cisco Audit)" required />
         </div>
         <textarea class="field-textarea" id="dispMsg" placeholder="Brief message or project scope..." required></textarea>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="submit" class="action-btn primary" data-via="mailto">Send via Email Client</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <button type="submit" class="action-btn primary" id="dispNeonBtn">Send Direct (Neon DB)</button>
+          <button type="button" class="action-btn" id="dispEmailBtn">Open Email Client</button>
           <button type="button" class="action-btn" id="dispWhatsApp">Open in WhatsApp ↗</button>
         </div>
+        <div class="disp-receipt" id="dispReceipt" style="display:none;"></div>
       </form>
     </div>
   `;
@@ -742,13 +783,52 @@ export function mountCommsApp(container, ctx) {
 
   const buildMsg = () => {
     const name = container.querySelector('#dispName').value.trim() || 'Visitor';
+    const email = container.querySelector('#dispEmail').value.trim();
     const topic = container.querySelector('#dispTopic').value.trim() || 'Inquiry';
     const msg = container.querySelector('#dispMsg').value.trim() || 'Hi Yasin, I would like to connect.';
-    return { name, topic, msg };
+    return { name, email, topic, msg };
   };
 
-  container.querySelector('#dispatchForm').addEventListener('submit', (e) => {
+  const receiptEl = container.querySelector('#dispReceipt');
+  const neonBtn = container.querySelector('#dispNeonBtn');
+
+  container.querySelector('#dispatchForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const { name, email, topic, msg } = buildMsg();
+    neonBtn.disabled = true;
+    neonBtn.textContent = 'Saving...';
+    receiptEl.style.display = 'none';
+    try {
+      const r = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, topic, message: msg }),
+      });
+      const data = await r.json();
+      if (!r.ok || !data.ok) {
+        receiptEl.className = 'disp-receipt fail';
+        receiptEl.textContent = data.error || 'Failed to save message.';
+        receiptEl.style.display = 'block';
+        ctx.toast(data.error || 'Could not send message', 'danger');
+      } else {
+        receiptEl.className = 'disp-receipt ok';
+        receiptEl.textContent = `Message saved to ${data.storage === 'neon' ? 'Neon Postgres' : 'inbox'} · Receipt #${data.receiptId}`;
+        receiptEl.style.display = 'block';
+        container.querySelector('#dispMsg').value = '';
+        ctx.toast(`Saved to Neon Postgres (#${data.receiptId})`);
+        ctx.sound.playWindowSnap();
+      }
+    } catch {
+      receiptEl.className = 'disp-receipt fail';
+      receiptEl.textContent = 'Network error reaching /api/contact.';
+      receiptEl.style.display = 'block';
+    } finally {
+      neonBtn.disabled = false;
+      neonBtn.textContent = 'Send Direct (Neon DB)';
+    }
+  });
+
+  container.querySelector('#dispEmailBtn').addEventListener('click', () => {
     const { name, topic, msg } = buildMsg();
     const mailto = `mailto:${PROFILE.contact.email}?subject=${encodeURIComponent(`[${topic}] from ${name}`)}&body=${encodeURIComponent(msg)}`;
     window.open(mailto, '_blank', 'noopener,noreferrer');
