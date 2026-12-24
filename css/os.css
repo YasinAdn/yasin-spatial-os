@@ -390,12 +390,21 @@ body.showcase-mode #workspace {
   contain: layout style paint;
   transform: translate3d(var(--wx, 0px), var(--wy, 0px), 0) scale(1);
   transition:
-    opacity 0.18s ease,
-    transform 0.2s var(--ease-out),
-    box-shadow 0.18s ease,
-    border-color 0.18s ease;
-  will-change: transform;
+    opacity 150ms ease,
+    transform 200ms var(--ease-snappy),
+    box-shadow var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+  will-change: transform, opacity;
   transform-origin: center center;
+}
+
+.spatial-window.is-morphing {
+  transition:
+    width 200ms var(--ease-snappy),
+    height 200ms var(--ease-snappy),
+    transform 200ms var(--ease-snappy),
+    border-radius var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease !important;
 }
 
 /* Drop blur passes while dragging/resizing for locked 60-120fps motion */
@@ -442,7 +451,7 @@ body.is-interacting .spatial-window {
 .spatial-window.is-hidden {
   opacity: 0;
   pointer-events: none;
-  transform: translate3d(var(--wx, 0px), var(--wy, 0px), 0) scale(0.96);
+  transform: translate3d(var(--wx, 0px), calc(var(--wy, 0px) + 14px), 0) scale(0.945);
   visibility: hidden;
 }
 
@@ -702,6 +711,20 @@ body.showcase-mode .dock-wrap:hover {
   color: var(--cyan);
   box-shadow: 0 8px 22px rgba(56, 232, 255, 0.2);
 }
+.dock-item:active,
+.mb-btn:active,
+.sh-pill:active {
+  transform: scale(0.96) !important;
+}
+.dock-item.is-launching {
+  animation: dockLaunch 260ms var(--ease-overshoot);
+}
+@keyframes dockLaunch {
+  0% { transform: translateY(0) scale(0.94); }
+  45% { transform: translateY(-6px) scale(1.08); }
+  100% { transform: translateY(0) scale(1); }
+}
+
 .dock-item.is-open {
   border-color: rgba(56, 232, 255, 0.28);
 }
@@ -1111,6 +1134,17 @@ body.showcase-mode.stage-topology .sh-specs {
 .boot-line.cyan {
   color: #38e8ff;
 }
+.boot-line {
+  opacity: 0;
+  transform: translateY(4px);
+  animation: bootLineIn 160ms var(--ease-snappy) forwards;
+}
+.boot-line:nth-child(2) { animation-delay: 45ms; }
+.boot-line:nth-child(3) { animation-delay: 90ms; }
+.boot-line:nth-child(4) { animation-delay: 135ms; }
+@keyframes bootLineIn {
+  to { opacity: 1; transform: translateY(0); }
+}
 .boot-bar {
   height: 3px;
   border-radius: 99px;
@@ -1140,12 +1174,19 @@ body.showcase-mode.stage-topology .sh-specs {
 }
 .palette-backdrop.open {
   display: flex;
-  animation: paletteIn 0.14s var(--ease-out);
+  animation: paletteIn 140ms var(--ease-out);
+}
+.palette-backdrop.open .palette-card {
+  animation: paletteCardIn 160ms var(--ease-overshoot);
 }
 
 @keyframes paletteIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+@keyframes paletteCardIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.955); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .palette-card {
@@ -1309,7 +1350,7 @@ body.showcase-mode.stage-topology .sh-specs {
   font-size: 11px;
   letter-spacing: 0.04em;
   box-shadow: var(--shadow-pill);
-  animation: toastIn 0.28s var(--ease-spring) forwards;
+  animation: toastIn 200ms var(--ease-overshoot) forwards;
 }
 .toast.danger {
   border-color: var(--crimson-border);
@@ -1317,12 +1358,12 @@ body.showcase-mode.stage-topology .sh-specs {
 }
 .toast.out {
   opacity: 0;
-  transform: translateY(-8px) scale(0.95);
-  transition: all 0.24s ease;
+  transform: translateY(-6px) scale(0.95);
+  transition: opacity 150ms ease, transform 150ms var(--ease-snappy);
 }
 
 @keyframes toastIn {
-  from { opacity: 0; transform: translateY(-10px) scale(0.94); }
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
@@ -1482,6 +1523,35 @@ body.showcase-mode.stage-topology .sh-specs {
   background: var(--glass-bg-elevated);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-window);
+  transform: translateY(8px) scale(0.94);
+  opacity: 0;
+  transition: transform 180ms var(--ease-overshoot), opacity 150ms ease;
+}
+.admin-modal-backdrop.open .admin-modal-card {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+/* ── Smooth Theme Atmosphere Crossfade ── */
+html.theme-transitioning,
+html.theme-transitioning body,
+html.theme-transitioning .ambient-backdrop,
+html.theme-transitioning .menubar,
+html.theme-transitioning .dock,
+html.theme-transitioning .spatial-window,
+html.theme-transitioning .win-titlebar,
+html.theme-transitioning .soc-panel,
+html.theme-transitioning .soc-kpi,
+html.theme-transitioning .soc-spark-card,
+html.theme-transitioning .labs-card,
+html.theme-transitioning .proj-card,
+html.theme-transitioning .comms-card {
+  transition:
+    background 220ms ease,
+    background-color 220ms ease,
+    color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease !important;
 }
 .admin-modal-head {
   display: flex;

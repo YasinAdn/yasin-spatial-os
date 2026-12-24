@@ -186,8 +186,8 @@ export class WindowManager {
 
         const dx = win.tx - win.x;
         const dy = win.ty - win.y;
-        const stiffness = 0.28;
-        const damping = 0.76;
+        const stiffness = 0.34;
+        const damping = 0.72;
         win.vx = (win.vx + dx * stiffness) * damping;
         win.vy = (win.vy + dy * stiffness) * damping;
         win.x += win.vx;
@@ -482,9 +482,19 @@ export class WindowManager {
     }
   }
 
+  _triggerMorph(win, ms = 220) {
+    if (!win?.el) return;
+    win.el.classList.add('is-morphing');
+    clearTimeout(win._morphTimer);
+    win._morphTimer = setTimeout(() => {
+      win.el.classList.remove('is-morphing');
+    }, ms);
+  }
+
   toggleMaximize(id) {
     const win = this.windows.get(id);
     if (!win || this.isMobile()) return;
+    this._triggerMorph(win);
     if (win.maximized && win.restoreBounds) {
       win.maximized = false;
       win.el.classList.remove('is-maximized');
@@ -556,6 +566,11 @@ export class WindowManager {
       if (win.bodyEl) win.bodyEl.scrollTop = 0;
       this._applyTransform(win);
       win.el.classList.remove('is-hidden');
+      win.el.classList.remove('win-entering');
+      void win.el.offsetWidth;
+      win.el.classList.add('win-entering');
+      clearTimeout(win._enterTimer);
+      win._enterTimer = setTimeout(() => win.el.classList.remove('win-entering'), 320);
       this.sound.playWindowOpen();
     }
     this.focus(id);
@@ -664,6 +679,7 @@ export class WindowManager {
     openWins.forEach((win, i) => {
       const col = i % cols;
       const row = Math.floor(i / cols);
+      this._triggerMorph(win);
       win.maximized = false;
       win.el.classList.remove('is-maximized');
       win.w = cellW;

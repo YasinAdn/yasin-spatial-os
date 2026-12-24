@@ -122,6 +122,11 @@ export class SpatialScene {
     this.cameraLerp = null;
     this.impactStrength = 0;
     this.impactPoint = new THREE.Vector3(0.5, 0.5, 0.7).normalize();
+    this.recoilOffset = new THREE.Vector3();
+    this.recoilVel = new THREE.Vector3();
+    this.impactSpinBoost = 0;
+    this.stageMorph = 1;
+    this.sparksActive = 0;
     this.activeArcs = [];
     this.arcPool = [];
     this.interacting = false;
@@ -192,6 +197,7 @@ export class SpatialScene {
     this._buildShield();
     this._buildTopology();
     this._buildParticles();
+    this._buildSparks();
     this._buildArcPool();
 
     this.timer = new THREE.Timer();
@@ -573,6 +579,7 @@ export class SpatialScene {
     const isTopo = this.stageView === 'topology';
     this.coreGroup.visible = !isTopo;
     this.topologyGroup.visible = isTopo;
+    this.stageMorph = 0.9;
     if (isTopo) {
       this._syncTopologyVisuals();
       this.setPreset('topology');
@@ -642,6 +649,58 @@ export class SpatialScene {
     });
     this.particles = new THREE.Points(geo, this.particleMat);
     this.scene.add(this.particles);
+  }
+
+  _buildSparks() {
+    this.sparkCount = 48;
+    const pos = new Float32Array(this.sparkCount * 3);
+    const col = new Float32Array(this.sparkCount * 3);
+    this.sparkVel = new Float32Array(this.sparkCount * 3);
+    this.sparkLife = new Float32Array(this.sparkCount);
+    this.sparkGeo = new THREE.BufferGeometry();
+    this.sparkGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.sparkGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    this.sparkMat = new THREE.PointsMaterial({
+      size: 0.11,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.sparkPoints = new THREE.Points(this.sparkGeo, this.sparkMat);
+    this.sparkPoints.visible = false;
+    this.scene.add(this.sparkPoints);
+  }
+
+  _spawnImpactSparks(normalVec, colorObj) {
+    if (!this.sparkGeo) return;
+    const pos = this.sparkGeo.attributes.position.array;
+    const col = this.sparkGeo.attributes.color.array;
+    const originX = normalVec.x * 2.68;
+    const originY = normalVec.y * 2.68;
+    const originZ = normalVec.z * 2.68;
+    let spawned = 0;
+    for (let i = 0; i < this.sparkCount && spawned < 16; i++) {
+      if (this.sparkLife[i] > 0.05) continue;
+      const idx = i * 3;
+      pos[idx] = originX;
+      pos[idx + 1] = originY;
+      pos[idx + 2] = originZ;
+      const spd = 1.6 + Math.random() * 2.8;
+      this.sparkVel[idx] = (normalVec.x + (Math.random() - 0.5) * 1.35) * spd;
+      this.sparkVel[idx + 1] = (normalVec.y + (Math.random() - 0.5) * 1.35) * spd;
+      this.sparkVel[idx + 2] = (normalVec.z + (Math.random() - 0.5) * 1.35) * spd;
+      col[idx] = colorObj.r;
+      col[idx + 1] = colorObj.g;
+      col[idx + 2] = colorObj.b;
+      this.sparkLife[i] = 0.55 + Math.random() * 0.35;
+      spawned++;
+    }
+    this.sparksActive = 1;
+    this.sparkPoints.visible = true;
+    this.sparkGeo.attributes.position.needsUpdate = true;
+    this.sparkGeo.attributes.color.needsUpdate = true;
   }
 
   _buildArcPool() {
@@ -832,9 +891,26 @@ export class SpatialScene {
     const dt = Math.min(this.timer.getDelta(), 0.05);
     const t = this.timer.getElapsed();
 
-    // Smooth surge interpolation
-    this.surgeLevel = THREE.MathUtils.lerp(this.surgeLevel, this.targetSurge, Math.min(1, dt * 4.2));
-    const speedBoost = 1 + this.surgeLevel * 1.45;
+    // Smooth surge & impact boost interpolation
+    this.surgeLevel = THREE.MathUtils.lerp(this.surgeLevel, this.targetSurge, Math.min(1, dt * 4.6));
+    this.impactSpinBoost = Math.max(0, this.impactSpinBoost - dt * 2.4);
+    const speedBoost = 1 + this.surgeLevel * 1.45 + this.impactSpinBoost * 0.55;
+
+    // Stage view scale pop transition (Core-X1 <-> Cisco 3D Topology)
+    if (this.stageMorph < 0.999) {
+      this.stageMorph = THREE.MathUtils.lerp(this.stageMorph, 1, Math.min(1, dt * 11));
+      if (this.stageMorph > 0.999) this.stageMorph = 1;
+      const activeGroupObj = this.stageView === 'topology' ? this.topologyGroup : this.coreGroup;
+      activeGroupObj.scale.setScalar(this.stageMorph);
+    }
+
+    // Damped micro-recoil spring on Core-X1 chassis
+    const kRec = 42;
+    const dampRec = 0.8;
+    this.recoilVel.x = (this.recoilVel.x - this.recoilOffset.x * kRec * dt) * Math.pow(dampRec, dt * 60);
+    this.recoilVel.y = (this.recoilVel.y - this.recoilOffset.y * kRec * dt) * Math.pow(dampRec, dt * 60);
+    this.recoilVel.z = (this.recoilVel.z - this.recoilOffset.z * kRec * dt) * Math.pow(dampRec, dt * 60);
+    this.recoilOffset.addScaledVector(this.recoilVel, dt);
 
     // Core & gyro kinematics
     if (this.stageView === 'topology' && this.topologyGroup?.visible) {
@@ -865,7 +941,11 @@ export class SpatialScene {
       this.topoBeads.instanceColor.needsUpdate = true;
     }
 
-    this.coreGroup.position.y = Math.sin(t * 0.8) * 0.14;
+    this.coreGroup.position.set(
+      this.recoilOffset.x,
+      Math.sin(t * 0.8) * 0.14 + this.recoilOffset.y,
+      this.recoilOffset.z
+    );
     this.crystalMesh.rotation.y += dt * 0.36 * speedBoost;
     this.crystalMesh.rotation.x += dt * 0.18 * speedBoost;
     this.seedMesh.rotation.y -= dt * 0.8 * speedBoost;
@@ -933,6 +1013,9 @@ export class SpatialScene {
         arc.impacted = true;
         this.impactPoint.copy(arc.endLocal).normalize();
         this.impactStrength = Math.min(1, this.impactStrength + 0.85);
+        this.recoilVel.addScaledVector(this.impactPoint, -1.65);
+        this.impactSpinBoost = Math.min(2.2, this.impactSpinBoost + 0.9);
+        this._spawnImpactSparks(this.impactPoint, arc.head.material.color);
       }
 
       const fade = arc.progress > 1 ? Math.max(0, 1 - (arc.progress - 1) * 3.2) : 0.92;
@@ -947,11 +1030,51 @@ export class SpatialScene {
       }
     }
 
+    // Update pre-allocated impact sparks only while alive
+    if (this.sparksActive > 0 && this.sparkGeo) {
+      const pos = this.sparkGeo.attributes.position.array;
+      const col = this.sparkGeo.attributes.color.array;
+      let alive = 0;
+      const drag = Math.pow(0.92, dt * 60);
+      for (let i = 0; i < this.sparkCount; i++) {
+        if (this.sparkLife[i] <= 0) continue;
+        this.sparkLife[i] -= dt;
+        const idx = i * 3;
+        if (this.sparkLife[i] <= 0) {
+          pos[idx] = pos[idx + 1] = pos[idx + 2] = 0;
+          col[idx] = col[idx + 1] = col[idx + 2] = 0;
+          continue;
+        }
+        alive++;
+        this.sparkVel[idx] *= drag;
+        this.sparkVel[idx + 1] *= drag;
+        this.sparkVel[idx + 2] *= drag;
+        pos[idx] += this.sparkVel[idx] * dt;
+        pos[idx + 1] += this.sparkVel[idx + 1] * dt;
+        pos[idx + 2] += this.sparkVel[idx + 2] * dt;
+        const fade = Math.max(0.15, Math.min(1, this.sparkLife[i] * 1.4));
+        col[idx] *= 0.985;
+        col[idx + 1] *= 0.985;
+        col[idx + 2] *= 0.985;
+        if (fade < 0.2) {
+          col[idx] *= 0.85;
+          col[idx + 1] *= 0.85;
+          col[idx + 2] *= 0.85;
+        }
+      }
+      this.sparkGeo.attributes.position.needsUpdate = true;
+      this.sparkGeo.attributes.color.needsUpdate = true;
+      if (alive === 0) {
+        this.sparksActive = 0;
+        this.sparkPoints.visible = false;
+      }
+    }
+
     // Camera handling
     if (this.showcaseMode) {
       if (this.cameraLerp) {
-        this.camera.position.lerp(this.cameraLerp.pos, Math.min(1, dt * 4.5));
-        this.controls.target.lerp(this.cameraLerp.target, Math.min(1, dt * 4.5));
+        this.camera.position.lerp(this.cameraLerp.pos, Math.min(1, dt * 7.2));
+        this.controls.target.lerp(this.cameraLerp.target, Math.min(1, dt * 7.2));
         if (this.camera.position.distanceTo(this.cameraLerp.pos) < 0.04) {
           this.cameraLerp = null;
         }

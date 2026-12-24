@@ -261,8 +261,16 @@ const wm = new WindowManager({
 
 wm.onExitShowcaseRequest = () => toggleShowcase(false);
 
+let themeTransitionTimer = null;
 function setTheme(theme, silent = false) {
   currentTheme = theme === 'studio' ? 'studio' : 'obsidian';
+  if (!silent) {
+    document.documentElement.classList.add('theme-transitioning');
+    clearTimeout(themeTransitionTimer);
+    themeTransitionTimer = setTimeout(() => {
+      document.documentElement.classList.remove('theme-transitioning');
+    }, 240);
+  }
   document.documentElement.setAttribute('data-theme', currentTheme);
   // Ensure clean immediate custom-property repaint across backdrop-filter layers
   document.body.setAttribute('data-theme', currentTheme);
@@ -363,6 +371,10 @@ function buildDock() {
       <span class="dock-led"></span>
     `;
     btn.addEventListener('click', (e) => {
+      btn.classList.remove('is-launching');
+      void btn.offsetWidth;
+      btn.classList.add('is-launching');
+      setTimeout(() => btn.classList.remove('is-launching'), 280);
       if (showcaseMode) toggleShowcase(false);
       wm.toggle(app.id, { multi: e.shiftKey });
     });
@@ -396,6 +408,10 @@ buildDock();
 // Cache dock button centers on build & resize (zero getBoundingClientRect in pointermove!)
 let dockItems = [];
 let dockCenters = [];
+let dockScales = [];
+let dockTargetScales = [];
+let dockLifts = [];
+let dockTargetLifts = [];
 let dockRaf = null;
 let dockPointerX = null;
 
@@ -405,35 +421,59 @@ function measureDockCenters() {
     const r = el.getBoundingClientRect();
     return r.left + r.width / 2;
   });
+  dockScales = dockItems.map(() => 1);
+  dockTargetScales = dockItems.map(() => 1);
+  dockLifts = dockItems.map(() => 0);
+  dockTargetLifts = dockItems.map(() => 0);
 }
 measureDockCenters();
 window.addEventListener('resize', measureDockCenters);
 
+function stepDockMagnify() {
+  let moving = false;
+  for (let i = 0; i < dockItems.length; i++) {
+    const ds = dockTargetScales[i] - dockScales[i];
+    const dl = dockTargetLifts[i] - dockLifts[i];
+    dockScales[i] += ds * 0.28;
+    dockLifts[i] += dl * 0.28;
+    if (Math.abs(ds) > 0.002 || Math.abs(dl) > 0.05) {
+      moving = true;
+      dockItems[i].style.transform = `translateY(${dockLifts[i].toFixed(2)}px) scale(${dockScales[i].toFixed(3)})`;
+    } else {
+      dockScales[i] = dockTargetScales[i];
+      dockLifts[i] = dockTargetLifts[i];
+      dockItems[i].style.transform = dockTargetScales[i] === 1
+        ? ''
+        : `translateY(${dockLifts[i].toFixed(2)}px) scale(${dockScales[i].toFixed(3)})`;
+    }
+  }
+  dockRaf = moving ? requestAnimationFrame(stepDockMagnify) : null;
+}
+
 dockEl.addEventListener('pointermove', (e) => {
   if (wm.isMobile()) return;
   dockPointerX = e.clientX;
-  if (dockRaf !== null) return;
-  dockRaf = requestAnimationFrame(() => {
-    dockRaf = null;
-    if (dockPointerX === null) return;
-    for (let i = 0; i < dockItems.length; i++) {
-      const dist = Math.abs(dockPointerX - dockCenters[i]);
-      if (dist < 90) {
-        const ratio = 1 - dist / 90;
-        const scale = 1 + ratio * 0.16;
-        const ty = ratio * -7;
-        dockItems[i].style.transform = `translateY(${ty.toFixed(1)}px) scale(${scale.toFixed(3)})`;
-      } else {
-        dockItems[i].style.transform = '';
-      }
+  const radius = 108;
+  for (let i = 0; i < dockItems.length; i++) {
+    const dist = Math.abs(dockPointerX - dockCenters[i]);
+    if (dist < radius) {
+      const bell = Math.pow(Math.cos((dist / radius) * Math.PI * 0.5), 1.6);
+      dockTargetScales[i] = 1 + bell * 0.24;
+      dockTargetLifts[i] = -bell * 9;
+    } else {
+      dockTargetScales[i] = 1;
+      dockTargetLifts[i] = 0;
     }
-  });
+  }
+  if (dockRaf === null) dockRaf = requestAnimationFrame(stepDockMagnify);
 }, { passive: true });
 dockEl.addEventListener('pointerleave', () => {
   dockPointerX = null;
   for (let i = 0; i < dockItems.length; i++) {
-    dockItems[i].style.transform = '';
+    dockTargetScales[i] = 1;
+    dockTargetLifts[i] = 0;
   }
+  if (dockRaf === null) dockRaf = requestAnimationFrame(stepDockMagnify);
 });
 
 // Sync initial dock indicators

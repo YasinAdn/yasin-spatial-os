@@ -595,7 +595,8 @@ export function mountLabsApp(container, ctx) {
   container.innerHTML = `
     <div class="labs-root">
       <div class="labs-tabs">
-        <div class="labs-tab-group">
+        <div class="labs-tab-group" id="labsTabGroup">
+          <span class="labs-tab-slider" id="labsTabSlider" aria-hidden="true"></span>
           <button type="button" class="chip active" data-labs-tab="crypto">AES-256-GCM Vault</button>
           <button type="button" class="chip" data-labs-tab="password">Password Maker</button>
           <button type="button" class="chip" data-labs-tab="hash">HashLab (Hashcat)</button>
@@ -817,11 +818,27 @@ export function mountLabsApp(container, ctx) {
     </div>
   `;
 
-  // Helper to switch tabs programmatically
+  // Helper to slide active pill & switch tabs programmatically
+  const tabGroup = container.querySelector('#labsTabGroup');
+  const tabSlider = container.querySelector('#labsTabSlider');
+  const positionLabsSlider = () => {
+    if (!tabSlider) return;
+    const activeBtn = container.querySelector(`[data-labs-tab="${activeTab}"]`);
+    if (!activeBtn || !activeBtn.offsetWidth) return;
+    tabSlider.style.width = `${activeBtn.offsetWidth}px`;
+    tabSlider.style.height = `${activeBtn.offsetHeight}px`;
+    tabSlider.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px, 0)`;
+  };
+  if (tabGroup && typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => positionLabsSlider()).observe(tabGroup);
+  }
+  requestAnimationFrame(positionLabsSlider);
+
   const switchTab = (tabId) => {
     activeTab = tabId;
     container.querySelectorAll('[data-labs-tab]').forEach((b) => b.classList.toggle('active', b.dataset.labsTab === tabId));
     container.querySelectorAll('[data-labs-pane]').forEach((p) => p.classList.toggle('active', p.dataset.labsPane === tabId));
+    positionLabsSlider();
   };
 
   container.querySelectorAll('[data-labs-tab]').forEach((btn) => {

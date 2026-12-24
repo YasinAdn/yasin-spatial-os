@@ -502,13 +502,35 @@
 }
 
 .segmented {
+  position: relative;
   display: inline-flex;
   padding: 2px;
   border-radius: var(--r-sm);
   background: var(--glass-inset);
   border: 1px solid var(--border);
 }
+.seg-slider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 7px;
+  background: var(--cyan-soft);
+  box-shadow: 0 0 0 1px var(--cyan-border) inset;
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 200ms var(--ease-snappy), width 200ms var(--ease-snappy), height 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+.seg-slider[data-mode="ids"] {
+  background: var(--amber-soft);
+  box-shadow: 0 0 0 1px var(--amber-border) inset;
+}
+.seg-slider[data-mode="zerotrust"] {
+  background: var(--emerald-soft);
+  box-shadow: 0 0 0 1px var(--emerald-border) inset;
+}
 .seg-btn {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -520,26 +542,20 @@
   font-weight: 600;
   letter-spacing: 0.05em;
   color: var(--text-3);
-  transition: all 0.16s ease;
+  transition: color 160ms ease, transform 120ms ease;
   white-space: nowrap;
 }
 .seg-btn:hover {
   color: var(--text-1);
 }
 .seg-btn.active {
-  background: var(--cyan-soft);
   color: var(--cyan);
-  box-shadow: 0 0 0 1px var(--cyan-border) inset;
 }
 .seg-btn.active[data-mode="ids"] {
-  background: var(--amber-soft);
   color: var(--amber);
-  box-shadow: 0 0 0 1px var(--amber-border) inset;
 }
 .seg-btn.active[data-mode="zerotrust"] {
-  background: var(--emerald-soft);
   color: var(--emerald);
-  box-shadow: 0 0 0 1px var(--emerald-border) inset;
 }
 
 /* Dot-Matrix World Threat Map */
@@ -985,9 +1001,29 @@
   flex-wrap: wrap;
 }
 .labs-tab-group {
+  position: relative;
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+.labs-tab-slider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--r-pill);
+  background: var(--cyan-soft);
+  border: 1px solid var(--cyan-border);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 200ms var(--ease-snappy), width 200ms var(--ease-snappy), height 180ms ease;
+}
+.labs-tab-group .chip {
+  position: relative;
+  z-index: 1;
+}
+.labs-tab-group .chip.active {
+  background: transparent;
+  border-color: transparent;
 }
 .labs-badge {
   font-family: var(--font-mono);
@@ -1008,6 +1044,7 @@
 }
 .labs-pane.active {
   display: flex;
+  animation: paneIn 160ms var(--ease-snappy);
 }
 .labs-grid {
   display: grid;
@@ -2302,6 +2339,88 @@
   font-family: var(--font-mono);
   font-size: 9.5px;
   color: var(--text-3);
+}
+
+/* ── Tactile Micro-Interactions, Reveals & Live SOC Motion ── */
+@keyframes evSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+    background: var(--cyan-soft);
+    border-color: var(--cyan-border);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    background: transparent;
+    border-color: transparent;
+  }
+}
+.soc-event-row.ev-fresh {
+  animation: evSlideIn 260ms var(--ease-snappy);
+}
+
+@keyframes kpiBump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.03); border-color: var(--cyan-border); }
+  100% { transform: scale(1); }
+}
+.soc-kpi.kpi-pulse {
+  animation: kpiBump 220ms var(--ease-overshoot);
+}
+
+@keyframes paneIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.ins-pane-enter,
+.pi-refresh {
+  animation: paneIn 150ms var(--ease-snappy);
+}
+
+/* Staggered content arrival on window open (ultra-snappy 22ms steps) */
+@keyframes itemRise {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.win-entering .dossier-stack > *,
+.win-entering .comms-card,
+.win-entering .proj-card:nth-child(-n+8) {
+  animation: itemRise 200ms var(--ease-snappy) both;
+}
+.win-entering .dossier-stack > :nth-child(2),
+.win-entering .comms-card:nth-child(2),
+.win-entering .proj-card:nth-child(2) { animation-delay: 22ms; }
+.win-entering .dossier-stack > :nth-child(3),
+.win-entering .comms-card:nth-child(3),
+.win-entering .proj-card:nth-child(3) { animation-delay: 44ms; }
+.win-entering .dossier-stack > :nth-child(4),
+.win-entering .comms-card:nth-child(4),
+.win-entering .proj-card:nth-child(4) { animation-delay: 66ms; }
+.win-entering .dossier-stack > :nth-child(5),
+.win-entering .comms-card:nth-child(5),
+.win-entering .proj-card:nth-child(5) { animation-delay: 88ms; }
+.win-entering .dossier-stack > :nth-child(6),
+.win-entering .comms-card:nth-child(6),
+.win-entering .proj-card:nth-child(6) { animation-delay: 110ms; }
+.win-entering .proj-card:nth-child(7) { animation-delay: 132ms; }
+.win-entering .proj-card:nth-child(8) { animation-delay: 154ms; }
+
+/* Tactile press compression & subtle card lift */
+.action-btn:active,
+.probe-btn:active,
+.chip:active,
+.proj-card:active,
+.seg-btn:active {
+  transform: scale(0.965);
+}
+.proj-card,
+.kpi-tile {
+  transition: transform 150ms var(--ease-snappy), border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.proj-card:hover,
+.kpi-tile:hover {
+  transform: translateY(-2px);
 }
 
 /* ── App Responsive Grids ── */

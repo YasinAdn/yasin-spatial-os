@@ -126,6 +126,7 @@ export class TelemetryEngine {
           <div class="soc-toolbar-right">
             <button type="button" class="soc-admin-btn" id="socAdminBtn" title="Unlock/lock admin controls (Ban, Mode, Clear)">🔒 Admin</button>
             <div class="segmented" role="group" aria-label="Defense mode">
+              <span class="seg-slider" id="socModeSlider" aria-hidden="true"></span>
               <button type="button" class="seg-btn active" data-mode="ips">IPS AUTO</button>
               <button type="button" class="seg-btn" data-mode="ids">IDS MONITOR</button>
               <button type="button" class="seg-btn" data-mode="zerotrust">ZERO-TRUST</button>
@@ -232,6 +233,7 @@ export class TelemetryEngine {
     this.adminBtn = this.container.querySelector('#socAdminBtn');
     this.activityPill = this.container.querySelector('#socActivityPill');
     this.activityText = this.container.querySelector('#socActivityText');
+    this.modeSlider = this.container.querySelector('#socModeSlider');
   }
 
   _bindEvents() {
@@ -273,6 +275,9 @@ export class TelemetryEngine {
         this.container.querySelectorAll('[data-ins-tab]').forEach((b) => b.classList.toggle('active', b === btn));
         this.sound.playClick();
         this._renderInspector();
+        this.inspectorEl.classList.remove('ins-pane-enter');
+        void this.inspectorEl.offsetWidth;
+        this.inspectorEl.classList.add('ins-pane-enter');
       });
     });
 
@@ -542,10 +547,21 @@ export class TelemetryEngine {
     }
   }
 
+  _positionModeSlider() {
+    if (!this.modeSlider) return;
+    const active = this.container.querySelector(`.seg-btn[data-mode="${this.mode}"]`);
+    if (!active || !active.offsetWidth) return;
+    this.modeSlider.style.width = `${active.offsetWidth}px`;
+    this.modeSlider.style.height = `${active.offsetHeight}px`;
+    this.modeSlider.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+    this.modeSlider.dataset.mode = this.mode;
+  }
+
   _syncModeButtons() {
     this.container.querySelectorAll('.seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.mode === this.mode);
     });
+    this._positionModeSlider();
   }
 
   _setActionStatus(text = '', tone = 'cyan') {
@@ -942,6 +958,18 @@ export class TelemetryEngine {
     this._drawSparkline();
   }
 
+  _flashKpi(el, nextText) {
+    if (!el) return;
+    if (el.textContent === nextText) return;
+    el.textContent = nextText;
+    const card = el.closest('.soc-kpi');
+    if (card) {
+      card.classList.remove('kpi-pulse');
+      void card.offsetWidth;
+      card.classList.add('kpi-pulse');
+    }
+  }
+
   _updateKPIs() {
     const surge = Boolean(this.stats.surgeActive);
     const b = this.stats.breakdown || { ping: 0, bots: 0, probes: 0, dos: 0, ddos: 0 };
@@ -950,11 +978,11 @@ export class TelemetryEngine {
     if (this.scene3d) this.scene3d.setSurge(surge);
     this._syncSensorBadge();
 
-    this.kpiBps.textContent = String(this.stats.blockedPerSec || 0);
+    this._flashKpi(this.kpiBps, String(this.stats.blockedPerSec || 0));
     this.kpiBps.className = `soc-kpi-val tabular ${surge ? 'crimson' : 'cyan'}`;
-    this.kpiPbp.textContent = `${b.ping} · ${b.bots} · ${b.probes}`;
-    this.kpiDos.textContent = `${b.dos} · ${b.ddos}`;
-    this.kpiTcp.textContent = String(this.stats.activeConnections || 0);
+    this._flashKpi(this.kpiPbp, `${b.ping} · ${b.bots} · ${b.probes}`);
+    this._flashKpi(this.kpiDos, `${b.dos} · ${b.ddos}`);
+    this._flashKpi(this.kpiTcp, String(this.stats.activeConnections || 0));
     this.totalEl.textContent = `${(this.stats.totalBlocked || 0).toLocaleString()} BLOCKED`;
     this._updateBlocksTabCount();
 
@@ -1034,7 +1062,9 @@ export class TelemetryEngine {
     const empty = this.feedEl.querySelector('.soc-empty-state');
     if (empty) empty.remove();
     const row = this._createEventRowEl(ev);
+    row.classList.add('ev-fresh');
     this.feedEl.insertBefore(row, this.feedEl.firstChild);
+    setTimeout(() => row.classList.remove('ev-fresh'), 480);
     while (this.feedEl.children.length > 16) {
       this.feedEl.lastElementChild.remove();
     }
@@ -1197,6 +1227,7 @@ export class TelemetryEngine {
       this.sparkCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this._drawSparkline();
     }
+    this._positionModeSlider();
   }
 
   _rebuildMapCache() {
@@ -1339,6 +1370,26 @@ export class TelemetryEngine {
       ctx.arc(targetPt.x, targetPt.y, rp.r, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // Calm rotating radar sonar sweep wedge around Karachi Core (zero shadowBlur)
+    const sweepAngle = (now * (surge ? 0.0024 : 0.0011)) % (Math.PI * 2);
+    const sweepR = Math.min(w, h) * 0.42;
+    ctx.save();
+    ctx.globalAlpha = surge ? 0.22 : 0.12;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(targetPt.x, targetPt.y);
+    ctx.arc(targetPt.x, targetPt.y, sweepR, sweepAngle - 0.42, sweepAngle);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = surge ? 0.45 : 0.24;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(targetPt.x, targetPt.y);
+    ctx.lineTo(targetPt.x + Math.cos(sweepAngle) * sweepR, targetPt.y + Math.sin(sweepAngle) * sweepR);
+    ctx.stroke();
+    ctx.restore();
 
     // Calm Karachi Core standby beacon
     const pulse = Math.sin(now * 0.0038) * 0.5 + 0.5;

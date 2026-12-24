@@ -249,6 +249,9 @@ export function mountProjectsApp(container, ctx) {
     inspectorEl.querySelector('#piCopyUrl').addEventListener('click', () => {
       ctx.copyText(p.url, `Copied ${p.title} URL`);
     });
+    inspectorEl.classList.remove('pi-refresh');
+    void inspectorEl.offsetWidth;
+    inspectorEl.classList.add('pi-refresh');
   };
 
   const renderGrid = () => {
