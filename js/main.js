@@ -438,7 +438,7 @@ function buildDock() {
 
   const stageBtn = document.createElement('button');
   stageBtn.type = 'button';
-  stageBtn.className = 'dock-item dock-item-action';
+  stageBtn.className = 'dock-item dock-item-action dock-item-util';
   stageBtn.setAttribute('aria-label', '3D Hardware Stage');
   stageBtn.innerHTML = `${ICONS.cube}<span class="dock-tooltip">3D Core-X1</span>`;
   stageBtn.addEventListener('click', () => toggleShowcase());
@@ -446,7 +446,7 @@ function buildDock() {
 
   const cmdDockBtn = document.createElement('button');
   cmdDockBtn.type = 'button';
-  cmdDockBtn.className = 'dock-item';
+  cmdDockBtn.className = 'dock-item dock-item-util';
   cmdDockBtn.setAttribute('aria-label', 'Command Palette');
   cmdDockBtn.innerHTML = `${ICONS.search}<span class="dock-tooltip">Palette (⌘K)</span>`;
   cmdDockBtn.addEventListener('click', () => palette.open());

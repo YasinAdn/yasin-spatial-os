@@ -1659,6 +1659,7 @@
   padding-right: 4px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-auto-rows: max-content;
   gap: 10px;
   align-content: start;
 }
@@ -1666,6 +1667,8 @@
 .proj-card {
   display: flex;
   flex-direction: column;
+  align-self: start;
+  min-height: max-content;
   border-radius: var(--r-card);
   border: 1px solid var(--border);
   background: var(--glass-surface);
@@ -1686,6 +1689,7 @@
 .proj-thumb {
   position: relative;
   aspect-ratio: 16 / 10;
+  min-height: 120px;
   width: 100%;
   flex-shrink: 0;
   overflow: hidden;
@@ -1739,6 +1743,16 @@
   padding: 12px;
   position: relative;
   overflow: hidden;
+}
+.proj-thumb .proc-preview {
+  padding: 28px 10px 10px;
+}
+.proj-thumb .proc-label {
+  font-size: 8.5px;
+}
+.proj-thumb .proc-title {
+  font-size: 13px;
+  line-height: 1.2;
 }
 .proc-preview.vault {
   background: linear-gradient(135deg, #071422, #0d2638 55%, #071c1f);
@@ -1801,6 +1815,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
+  flex-shrink: 0;
 }
 .proj-card-title {
   font-family: var(--font-display);
@@ -2543,30 +2558,194 @@
   padding: 2px 6px;
 }
 
-/* ── App Responsive Grids ── */
-@media (max-width: 780px) {
+/* ── App Responsive Grids (matches MOBILE_BP = 900px in wm.js) ── */
+.proj-filters::-webkit-scrollbar,
+.labs-tab-group::-webkit-scrollbar,
+.sh-preset-row::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  /* Dossier */
   .dossier-hero {
-    grid-template-columns: 92px 1fr;
-    gap: 12px;
+    grid-template-columns: 84px 1fr;
+    gap: 11px;
   }
-  .dossier-name { font-size: 22px; }
-  .soc-telemetry-row,
-  .soc-lower-grid,
-  .proj-split,
-  .career-grid,
-  .comms-grid,
-  .dispatch-row {
-    grid-template-columns: 1fr;
-  }
-  .proj-inspector {
-    max-height: 360px;
-  }
-  .soc-map-frame {
-    min-height: 155px;
+  .dossier-name { font-size: 21px; }
+  .dossier-actions {
+    grid-template-columns: repeat(2, 1fr);
   }
   .kpi-grid-4 {
     grid-template-columns: repeat(2, 1fr);
   }
+  .action-btn {
+    min-height: 38px;
+  }
+
+  /* Projects — fix collapsed flex-split cards with clean Hero-on-Top + 2-col Grid */
+  .projects-root {
+    height: auto;
+    min-height: 100%;
+    gap: 10px;
+  }
+  .proj-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .proj-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .proj-filters .chip {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    font-size: 11px;
+  }
+  .proj-search {
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+  }
+  .proj-split {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: none;
+    min-height: auto;
+  }
+  .proj-inspector {
+    order: -1;
+    max-height: none;
+    overflow: visible;
+  }
+  .proj-grid-scroll {
+    order: 1;
+    overflow: visible;
+    padding-right: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .proj-card {
+    min-height: 0;
+    height: auto;
+    flex-shrink: 0;
+  }
+  .proj-thumb {
+    min-height: 92px;
+  }
+  .proj-thumb .proc-title {
+    font-size: 11.5px;
+  }
+  .proj-card-body {
+    padding: 8px 9px;
+    gap: 3px;
+  }
+  .proj-card-title {
+    font-size: 12.5px;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .proj-card-badge {
+    font-size: 9px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pi-body {
+    padding: 12px;
+    gap: 8px;
+  }
+  .pi-title {
+    font-size: 17px;
+  }
+
+  /* Sentinel SOC */
+  .soc-root {
+    height: auto;
+    min-height: 100%;
+    gap: 9px;
+  }
+  .soc-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+  .soc-toolbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .soc-toolbar-right .segmented {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .soc-probe-bar {
+    gap: 6px;
+  }
+  .probe-btn {
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 10px;
+  }
+  .soc-telemetry-row,
+  .soc-lower-grid {
+    grid-template-columns: 1fr;
+    flex: none;
+    min-height: auto;
+  }
+  .soc-map-frame {
+    min-height: 155px;
+  }
+  .soc-feed-list {
+    max-height: 240px;
+    min-height: 110px;
+  }
+  .soc-inspector-body {
+    max-height: 320px;
+    min-height: 140px;
+  }
+
+  /* Engineering Labs — clean single-row swipeable tab rail */
+  .labs-root {
+    height: auto;
+    min-height: 100%;
+  }
+  .labs-tabs {
+    gap: 6px;
+  }
+  .labs-badge {
+    display: none;
+  }
+  .labs-tab-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    padding: 2px 0;
+  }
+  .labs-tab-group .chip {
+    flex-shrink: 0;
+    padding: 6px 11px;
+    font-size: 11px;
+  }
+  .labs-pane {
+    flex: none;
+    min-height: auto;
+  }
+
+  /* Career, Comms & General single-column stacks */
+  .career-grid,
+  .comms-grid,
+  .dispatch-row,
   .labs-grid,
   .labs-split-bottom,
   .subnet-grid,
@@ -2576,6 +2755,27 @@
   .net-grade-row,
   .net-kpi-grid,
   .dispatch-row-3 {
+    grid-template-columns: 1fr;
+  }
+  .tl-head {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  /* Prevent iOS Safari auto-zoom on focused form fields */
+  .field-input,
+  .field-textarea,
+  .proj-search input,
+  .term-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .proj-grid-scroll {
+    grid-template-columns: 1fr;
+  }
+  .dossier-actions {
     grid-template-columns: 1fr;
   }
 }

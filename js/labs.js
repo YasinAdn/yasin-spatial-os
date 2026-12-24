@@ -925,8 +925,16 @@ export function mountLabsApp(container, ctx) {
 
   const switchTab = (tabId) => {
     activeTab = tabId;
-    container.querySelectorAll('[data-labs-tab]').forEach((b) => b.classList.toggle('active', b.dataset.labsTab === tabId));
+    let activeBtn = null;
+    container.querySelectorAll('[data-labs-tab]').forEach((b) => {
+      const isAct = b.dataset.labsTab === tabId;
+      b.classList.toggle('active', isAct);
+      if (isAct) activeBtn = b;
+    });
     container.querySelectorAll('[data-labs-pane]').forEach((p) => p.classList.toggle('active', p.dataset.labsPane === tabId));
+    if (activeBtn && window.innerWidth <= 900) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
     positionLabsSlider();
   };
 

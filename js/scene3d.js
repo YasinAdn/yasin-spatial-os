@@ -159,7 +159,7 @@ export class SpatialScene {
       alpha: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(window.innerWidth <= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -878,12 +878,15 @@ export class SpatialScene {
     const h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(w <= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
   }
 
   _tick() {
     if (this.disposed || document.hidden) return;
     this._frameIdx++;
+    // Throttle ambient WebGL on mobile while sheets are open for locked 60-120fps scrolling
+    if (window.innerWidth <= 900 && !this.showcaseMode && (this._frameIdx % 3) !== 0) return;
     // Yield GPU headroom during active window drag/resize
     if (this.interacting && (this._frameIdx & 1) === 1) return;
 

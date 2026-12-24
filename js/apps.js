@@ -283,8 +283,13 @@ export function mountProjectsApp(container, ctx) {
       card.addEventListener('click', () => {
         selectedId = p.id;
         ctx.sound.playClick();
-        renderGrid();
+        gridEl.querySelectorAll('.proj-card').forEach((el, idx) => {
+          el.classList.toggle('selected', list[idx]?.id === selectedId);
+        });
         renderInspector();
+        if (window.innerWidth <= 900) {
+          container.scrollTo({ top: 0, behavior: 'smooth' });
+        }
       });
       frag.appendChild(card);
     });
