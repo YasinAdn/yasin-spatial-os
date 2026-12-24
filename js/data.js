@@ -67,6 +67,7 @@ WhatsApp : https://wa.me/923002303760
 - Full-Stack Web Development (Three.js, GSAP, Supabase)
 
 --- FEATURED PROJECTS ---
+- Vault Password Mgr: https://mynexvault.vercel.app
 - MYnex Systems     : https://mynexsystems.com
 - SastaBuy          : https://sastabuy.vercel.app
 - Velocity Redesign : https://velocityredesign.vercel.app
@@ -221,19 +222,6 @@ export const PROJECTS = [
   {
     id: 'p01',
     index: 'P.01',
-    title: 'MYnex Systems',
-    badge: 'Production / Live Portal',
-    url: 'https://mynexsystems.com',
-    desc: 'Official company portal for MYnex Systems delivering mission-critical IT consultancy, enterprise network design, and managed VPS hosting solutions.',
-    tags: ['Live Domain', 'IT Consultancy', 'VPS Hosting', 'Enterprise'],
-    categories: ['featured', 'brand'],
-    image: 'assets/mynex.png',
-    featured: true,
-    year: '2025',
-  },
-  {
-    id: 'p02',
-    index: 'P.02',
     title: 'Vault Password Manager',
     badge: 'Security / AES-256-GCM',
     url: 'https://mynexvault.vercel.app',
@@ -242,6 +230,19 @@ export const PROJECTS = [
     categories: ['featured', 'security'],
     image: null,
     previewType: 'vault',
+    featured: true,
+    year: '2025',
+  },
+  {
+    id: 'p02',
+    index: 'P.02',
+    title: 'MYnex Systems',
+    badge: 'Production / Live Portal',
+    url: 'https://mynexsystems.com',
+    desc: 'Official company portal for MYnex Systems delivering mission-critical IT consultancy, enterprise network design, and managed VPS hosting solutions.',
+    tags: ['Live Domain', 'IT Consultancy', 'VPS Hosting', 'Enterprise'],
+    categories: ['featured', 'brand'],
+    image: 'assets/mynex.png',
     featured: true,
     year: '2025',
   },

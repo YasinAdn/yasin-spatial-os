@@ -21,6 +21,7 @@ WhatsApp : https://wa.me/923002303760
 - Full-Stack Web Development (Three.js, GSAP, Supabase)
 
 --- FEATURED PROJECTS ---
+- Vault Password Mgr: https://mynexvault.vercel.app
 - MYnex Systems     : https://mynexsystems.com
 - SastaBuy          : https://sastabuy.vercel.app
 - Velocity Redesign : https://velocityredesign.vercel.app
