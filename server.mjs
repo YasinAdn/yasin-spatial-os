@@ -28,6 +28,12 @@ import {
   verifySameOrigin,
 } from './lib/auth.mjs';
 import {
+  getVaultStagingPayload,
+  handleVaultAuth,
+  listCaptures,
+  deleteCapture,
+} from './lib/ctf.mjs';
+import {
   auditDomain,
   getRecentAudits,
   saveContactMessage,
@@ -81,6 +87,7 @@ const LOCAL_SECURITY_HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
+  'X-KHI-Node': 'KHI-CORE-01 (ops: /robots.txt)',
 };
 
 function applySecurityHeaders(res) {
@@ -184,6 +191,15 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, ...result });
         return;
       }
+      if (parsedUrl.searchParams.get('captures') === '1') {
+        if (!authenticated) {
+          sendJson(res, 401, { ok: false, error: 'Admin authentication required', requiresAdmin: true });
+          return;
+        }
+        const result = await listCaptures(50);
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
       sendJson(res, 200, { ok: true, authenticated, configured });
       return;
     }
@@ -224,6 +240,15 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const result = await deleteContactMessage(body.id);
+        sendJson(res, result.ok ? 200 : 400, result);
+        return;
+      }
+      if (action === 'delete_capture') {
+        if (!isAdminRequest(req)) {
+          sendJson(res, 401, { ok: false, error: 'Admin authentication required', requiresAdmin: true });
+          return;
+        }
+        const result = await deleteCapture(body.id);
         sendJson(res, result.ok ? 200 : 400, result);
         return;
       }
@@ -312,6 +337,54 @@ const server = http.createServer(async (req, res) => {
       const domain = parsedUrl.searchParams.get('domain') || '';
       const result = await auditDomain(domain);
       sendJson(res, result.ok ? 200 : 400, result);
+      return;
+    }
+
+    if (pathname === '/api/vault-staging' && req.method === 'GET') {
+      const ip = getClientIp(req);
+      const rl = await checkEndpointRateLimit(ip, 'ctf_stg', 30, 60);
+      if (!rl.allowed) {
+        sendJson(res, 429, { ok: false, error: `Rate limit reached. Retry in ${rl.retryAfterSec}s.` });
+        return;
+      }
+      sendJson(res, 200, getVaultStagingPayload());
+      return;
+    }
+
+    if (pathname === '/api/vault-auth' && req.method === 'POST') {
+      const csrf = verifySameOrigin(req);
+      if (!csrf.ok) {
+        sendJson(res, 403, { ok: false, error: csrf.error });
+        return;
+      }
+      const ip = getClientIp(req);
+      const rl = await checkEndpointRateLimit(ip, 'ctf', 20, 60);
+      if (!rl.allowed) {
+        sendJson(res, 429, { ok: false, error: `Auth rate limit reached. Retry in ${rl.retryAfterSec}s.` });
+        return;
+      }
+      const body = await readBodyJson(req);
+      const result = await handleVaultAuth(req, body);
+      if (result.event) {
+        const snap = await refreshSnapshot(true);
+        broadcast('event', {
+          event: result.event,
+          stats: {
+            storage: snap.storage,
+            totalRequests: snap.totalRequests,
+            totalAttacks: snap.totalAttacks,
+            totalBlocked: snap.totalBlocked,
+            activeConnections,
+            meanResponseMs: snap.meanResponseMs,
+            surgeActive: snap.surgeActive,
+            breakdown: snap.breakdown,
+            activeBlocks: snap.activeBlocks,
+            inboundSeries: snap.inboundSeries,
+            blockedSeries: snap.blockedSeries,
+          },
+        });
+      }
+      sendJson(res, result.statusCode || (result.ok ? 200 : 400), result);
       return;
     }
 

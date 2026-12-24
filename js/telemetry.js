@@ -67,6 +67,8 @@ export class TelemetryEngine {
     this.inspectorTab = 'summary'; // 'summary' | 'raw' | 'blocks'
     this._seenEventIds = new Set();
     this._activeOps = new Set();
+    this.captures = [];
+    this._capturesLoaded = false;
     this._pollTimer = null;
     this._sseFailCount = 0;
     this.stats = {
@@ -200,6 +202,7 @@ export class TelemetryEngine {
                 <button type="button" class="soc-ins-tab active" data-ins-tab="summary">SUMMARY</button>
                 <button type="button" class="soc-ins-tab" data-ins-tab="raw">RAW FRAME</button>
                 <button type="button" class="soc-ins-tab" data-ins-tab="blocks" id="socBlocksTabBtn">BLOCKLIST (0)</button>
+                <button type="button" class="soc-ins-tab" data-ins-tab="captures" id="socCapturesTabBtn">TRAPPED 🔒</button>
               </div>
               <span class="soc-ins-tag tabular" id="socInsTag">STANDBY</span>
             </div>
@@ -227,6 +230,7 @@ export class TelemetryEngine {
     this.totalEl = this.container.querySelector('#socTotalBlocked');
     this.insTagEl = this.container.querySelector('#socInsTag');
     this.blocksTabBtn = this.container.querySelector('#socBlocksTabBtn');
+    this.capturesTabBtn = this.container.querySelector('#socCapturesTabBtn');
     this.exportJsonBtn = this.container.querySelector('#socExportJson');
     this.exportCsvBtn = this.container.querySelector('#socExportCsv');
     this.clearBtn = this.container.querySelector('#socClearBtn');
@@ -254,9 +258,23 @@ export class TelemetryEngine {
         const unlocked = Boolean(window.__yaAdmin?.authenticated);
         this.adminBtn.textContent = unlocked ? '🔓 Admin' : '🔒 Admin';
         this.adminBtn.classList.toggle('unlocked', unlocked);
+        if (this.capturesTabBtn) {
+          this.capturesTabBtn.textContent = unlocked ? `TRAPPED (${this.captures.length})` : 'TRAPPED 🔒';
+        }
+        if (!unlocked) {
+          this.captures = [];
+          this._capturesLoaded = false;
+        }
+        if (this.inspectorTab === 'captures') this._renderInspector();
       };
       syncAdminBtn();
       window.addEventListener('ya:admin-change', syncAdminBtn);
+      window.addEventListener('ya:ctf-trapped', (e) => {
+        if (e.detail) this._ingestRealEvent(e.detail);
+        if (window.__yaAdmin?.authenticated && this.inspectorTab === 'captures') {
+          this._loadCaptures(false);
+        }
+      });
       window.__yaAdmin?.check?.();
       this.adminBtn.addEventListener('click', async () => {
         this.sound.playClick();
@@ -274,6 +292,9 @@ export class TelemetryEngine {
         this.inspectorTab = btn.dataset.insTab;
         this.container.querySelectorAll('[data-ins-tab]').forEach((b) => b.classList.toggle('active', b === btn));
         this.sound.playClick();
+        if (this.inspectorTab === 'captures') {
+          this._loadCaptures(true);
+        }
         this._renderInspector();
         this.inspectorEl.classList.remove('ins-pane-enter');
         void this.inspectorEl.offsetWidth;
@@ -281,8 +302,34 @@ export class TelemetryEngine {
       });
     });
 
-    // Delegated Inspector actions (Ban/Unban/Copy Frame)
+    // Delegated Inspector actions (Ban/Unban/Copy Frame/Captures)
     this.inspectorEl.addEventListener('click', (e) => {
+      const unlockCapBtn = e.target.closest('#socUnlockCapturesBtn');
+      if (unlockCapBtn) {
+        this._loadCaptures(true);
+        return;
+      }
+      const refCapBtn = e.target.closest('#socRefreshCapturesBtn');
+      if (refCapBtn) {
+        this._loadCaptures(false);
+        return;
+      }
+      const copyCapBtn = e.target.closest('[data-copy-ip]');
+      if (copyCapBtn) {
+        const ip = copyCapBtn.dataset.copyIp;
+        if (ip && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(ip).then(() => {
+            this.sound.playClick();
+            this.toast(`Copied trapped IP ${ip}`);
+          }).catch(() => {});
+        }
+        return;
+      }
+      const delCapBtn = e.target.closest('[data-del-cap]');
+      if (delCapBtn) {
+        this._deleteCapture(Number(delCapBtn.dataset.delCap), delCapBtn);
+        return;
+      }
       const banBtn = e.target.closest('[data-ban-ip]');
       if (banBtn) {
         this.banIp(banBtn.dataset.banIp, banBtn.dataset.banReason || 'Manual SOC Block', true, banBtn);
@@ -1106,9 +1153,115 @@ export class TelemetryEngine {
       .replace(/"/g, '&quot;');
   }
 
+  async _loadCaptures(allowPrompt = true) {
+    try {
+      const r = await fetch('/api/admin?captures=1', { cache: 'no-store' });
+      if (r.status === 401) {
+        this.captures = [];
+        this._capturesLoaded = false;
+        if (allowPrompt && window.__yaAdmin) {
+          const ok = await window.__yaAdmin.promptLogin('Admin unlock required to inspect trapped CTF attacker IPs.');
+          if (ok) return this._loadCaptures(false);
+        }
+        this._renderInspector();
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.ok) {
+        this.captures = Array.isArray(data.captures) ? data.captures : [];
+        this._capturesLoaded = true;
+        if (this.capturesTabBtn) {
+          this.capturesTabBtn.textContent = `TRAPPED (${this.captures.length})`;
+        }
+        this._renderInspector();
+      }
+    } catch {
+      this.toast('Unable to load trapped captures', 'danger');
+    }
+  }
+
+  async _deleteCapture(id, btn = null) {
+    if (!id) return;
+    this._setBtnBusy(btn, true, '...');
+    try {
+      const r = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_capture', id }),
+      });
+      if (r.status === 401) {
+        const ok = await window.__yaAdmin?.promptLogin('Re-authenticate to delete capture.');
+        if (ok) return this._deleteCapture(id, btn);
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.ok) {
+        this.captures = this.captures.filter((c) => c.id !== id);
+        if (this.capturesTabBtn) {
+          this.capturesTabBtn.textContent = `TRAPPED (${this.captures.length})`;
+        }
+        this._renderInspector();
+        this.toast(`Deleted capture #${id}`);
+      } else {
+        this.toast(data.error || 'Failed to delete capture', 'danger');
+      }
+    } catch {
+      this.toast('Error deleting capture', 'danger');
+    } finally {
+      this._setBtnBusy(btn, false);
+    }
+  }
+
   _renderInspector() {
     const blocks = this.stats.activeBlocks || [];
     const ev = this.events.find((e) => e.id === this.selectedEventId) || this.events[0];
+
+    if (this.inspectorTab === 'captures') {
+      if (!window.__yaAdmin?.authenticated) {
+        this.insTagEl.textContent = 'LOCKED';
+        this.inspectorEl.innerHTML = `
+          <div class="soc-empty-state" style="padding:14px 8px;">
+            <div class="soc-empty-title" style="color:var(--amber);">ADMIN LOCKED</div>
+            <div class="soc-empty-sub">Trapped challenger IPs, Geo/ASN &amp; headers from KHI-VAULT are stored privately in Neon Postgres.</div>
+            <button type="button" class="action-btn primary" id="socUnlockCapturesBtn" style="margin-top:6px;">Unlock Trapped IPs</button>
+          </div>
+        `;
+        return;
+      }
+      this.insTagEl.textContent = `${this.captures.length} TRAPPED`;
+      this.inspectorEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+          <span class="ins-k">KHI-VAULT HONEYPOT CAPTURES</span>
+          <button type="button" class="ins-inline-btn" id="socRefreshCapturesBtn">Refresh</button>
+        </div>
+        <div class="ins-block-list">
+          ${this.captures.length
+            ? this.captures.map((c) => {
+              const when = c.createdAt ? new Date(c.createdAt).toLocaleString() : '—';
+              const loc = `${c.geo?.city || 'Unknown'} (${c.geo?.cc || 'EXT'}) · ${c.geo?.asn || 'PUBLIC-IP'}`;
+              const isExfil = c.stage === 'exfil_trapped';
+              return `
+                <div class="cap-row">
+                  <div class="cap-head">
+                    <span class="ins-block-ip tabular">${this._escapeHtml(c.ip)}</span>
+                    <span class="ev-status ${isExfil ? 'blocked' : 'logged'}">${isExfil ? 'EXFIL TRAPPED' : 'BREACHED'}</span>
+                  </div>
+                  <div class="cap-meta">${this._escapeHtml(c.handle)} · ${this._escapeHtml(loc)}</div>
+                  <div class="cap-meta">${this._escapeHtml(when)}${c.elapsedSec !== null ? ` · ${c.elapsedSec}s` : ''}</div>
+                  <div class="cap-ua">${this._escapeHtml(c.ua)}</div>
+                  <div class="cap-actions">
+                    <button type="button" class="ins-inline-btn" data-copy-ip="${this._escapeHtml(c.ip)}">Copy IP</button>
+                    <button type="button" class="ins-inline-btn danger" data-ban-ip="${this._escapeHtml(c.ip)}" data-ban-reason="KHI-VAULT Honeypot">Ban IP</button>
+                    <button type="button" class="ins-inline-btn" data-del-cap="${Number(c.id)}">Delete</button>
+                  </div>
+                </div>
+              `;
+            }).join('')
+            : `<div class="soc-empty-sub" style="padding:12px 4px;text-align:center;">${this._capturesLoaded ? 'No trapped challengers yet.' : 'Loading trapped captures...'}</div>`}
+        </div>
+      `;
+      return;
+    }
 
     if (this.inspectorTab === 'blocks') {
       this.insTagEl.textContent = `${blocks.length} ACTIVE`;

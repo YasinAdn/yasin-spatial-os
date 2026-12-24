@@ -601,6 +601,7 @@ export function mountLabsApp(container, ctx) {
           <button type="button" class="chip" data-labs-tab="password">Password Maker</button>
           <button type="button" class="chip" data-labs-tab="hash">HashLab (Hashcat)</button>
           <button type="button" class="chip" data-labs-tab="netcheck">Domain &amp; DNS Auditor</button>
+          <button type="button" class="chip" data-labs-tab="ctf">Red-Team CTF</button>
           <button type="button" class="chip" data-labs-tab="subnet">CIDR &amp; VLSM</button>
         </div>
         <span class="labs-badge">100% CLIENT-SIDE · CSPRNG</span>
@@ -799,7 +800,95 @@ export function mountLabsApp(container, ctx) {
         </div>
       </section>
 
-      <!-- TAB 5: CISCO CIDR & VLSM CALCULATOR -->
+      <!-- TAB 5: RED-TEAM CHALLENGE — OPERATION: KHI-VAULT -->
+      <section class="labs-pane" data-labs-pane="ctf">
+        <div class="labs-card ctf-brief-card">
+          <div class="labs-card-head">
+            <span>OPERATION: KHI-VAULT // STAGING AUDIT</span>
+            <span class="chip amber">3 TASKS · LIVE TARGET</span>
+          </div>
+          <div class="soc-empty-sub" style="max-width:none;font-size:10.5px;">
+            An internal staging backup for <b>KHI-VAULT-01</b> was referenced in an exposed crawler file. Enumerate the target, recover the staging operator PIN, and gain root shell access to retrieve <code>root_flag.txt</code>.
+          </div>
+        </div>
+
+        <div class="labs-grid">
+          <div class="labs-card ctf-stage-card">
+            <div class="labs-card-head">
+              <span>TASK 01 // RECON &amp; ENUMERATION</span>
+              <span class="chip" id="ctfTask1Badge">PENDING</span>
+            </div>
+            <div class="labs-btn-row">
+              <button type="button" class="action-btn primary" id="ctfReconBtn">Scan /robots.txt &amp; Staging</button>
+              <button type="button" class="action-btn" id="ctfSendHashBtn" disabled>Verify MD5 in HashLab →</button>
+            </div>
+            <pre class="labs-pre ctf-recon-out" id="ctfReconOut">Click "Scan /robots.txt &amp; Staging" to enumerate live endpoints...</pre>
+          </div>
+
+          <div class="labs-card ctf-stage-card">
+            <div class="labs-card-head">
+              <span>TASK 02 // RECOVER OPERATOR PIN</span>
+              <span class="chip" id="ctfTask2Badge">PENDING</span>
+            </div>
+            <label class="labs-field-lbl">ENCODED STAGING NOTE (BASE64)</label>
+            <div class="net-bar">
+              <input type="text" class="field-input labs-mono" id="ctfB64Input" placeholder="Paste base64 token from Task 01..." autocomplete="off" />
+              <button type="button" class="action-btn" id="ctfDecodeBtn">Decode</button>
+            </div>
+            <div class="crypto-status" id="ctfTask2Status">
+              <span class="crypto-dot"></span>
+              <span>Decode the staging note to recover the operator PIN.</span>
+            </div>
+
+            <div class="labs-card-head" style="margin-top:6px;">
+              <span>TASK 03 // VAULT AUTHENTICATION</span>
+              <span class="chip" id="ctfTask3Badge">LOCKED</span>
+            </div>
+            <form id="ctfAuthForm" class="ctf-auth-form">
+              <div class="dispatch-row-3">
+                <input type="text" class="field-input labs-mono" id="ctfUserInput" placeholder="Username (e.g. netops_khi)" required autocomplete="off" />
+                <input type="text" class="field-input labs-mono" id="ctfPinInput" placeholder="Operator PIN" required autocomplete="off" />
+                <input type="text" class="field-input labs-mono" id="ctfHandleInput" placeholder="Handle / Alias (optional)" autocomplete="off" />
+              </div>
+              <button type="submit" class="action-btn primary" id="ctfLoginBtn">Authenticate to KHI-VAULT</button>
+            </form>
+            <div class="crypto-status" id="ctfAuthStatus" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- PHASE A: Convincing Fake Root Panel (Stealth Capture) -->
+        <div class="ctf-root-panel" id="ctfRootPanel" style="display:none;">
+          <div class="labs-card-head">
+            <span class="emerald" id="ctfRootBanner">ROOT ACCESS GRANTED — KHI-VAULT-01 #</span>
+            <span class="chip emerald">UID=0</span>
+          </div>
+          <pre class="labs-pre ctf-root-pre" id="ctfRootFiles"></pre>
+          <div class="labs-btn-row">
+            <button type="button" class="action-btn primary" id="ctfExfilBtn">Exfiltrate root_flag.txt &amp; master_aes256.key</button>
+          </div>
+        </div>
+
+        <!-- PHASE B: Counter-Intrusion Debrief Reveal -->
+        <div class="ctf-trap-panel" id="ctfTrapPanel" style="display:none;">
+          <div class="labs-card-head">
+            <span class="crimson">[SENTINEL COUNTER-INTRUSION // HONEYPOT TRIPPED]</span>
+            <span class="chip crimson" id="ctfCapRefBadge">CAP-0000</span>
+          </div>
+          <p class="ctf-trap-desc">Nice work cracking the staging backup — you walked straight into <b>KHI-VAULT</b>, an active deception trap protecting this portfolio. Your session telemetry was logged privately to Sentinel SOC.</p>
+          <div class="labs-kv-grid" id="ctfFingerprintGrid"></div>
+          <div class="ctf-flag-box">
+            <span class="ctf-flag-lbl">TROPHY FLAG</span>
+            <code class="ctf-flag-val" id="ctfTrophyFlag">—</code>
+            <button type="button" class="chip cyan" id="ctfCopyFlagBtn">Copy Flag</button>
+          </div>
+          <div class="labs-btn-row">
+            <button type="button" class="action-btn" id="ctfOpenSentinelBtn">View Live Arc in Sentinel SOC →</button>
+            <button type="button" class="action-btn" id="ctfResetBtn">Play Again</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: CISCO CIDR & VLSM CALCULATOR -->
       <section class="labs-pane" data-labs-pane="subnet">
         <div class="labs-subnet-bar">
           <input type="text" class="field-input labs-mono" id="labCidrInput" value="${lastCidr}" placeholder="e.g. 10.24.10.0/26" />
@@ -1343,6 +1432,205 @@ export function mountLabsApp(container, ctx) {
       netDomainInput.value = btn.dataset.netPreset;
       runDomainAudit(btn.dataset.netPreset);
     });
+  });
+
+  // ── 5b. Red-Team CTF — OPERATION: KHI-VAULT ──
+  const ctfReconBtn = container.querySelector('#ctfReconBtn');
+  const ctfSendHashBtn = container.querySelector('#ctfSendHashBtn');
+  const ctfReconOut = container.querySelector('#ctfReconOut');
+  const ctfTask1Badge = container.querySelector('#ctfTask1Badge');
+  const ctfTask2Badge = container.querySelector('#ctfTask2Badge');
+  const ctfTask3Badge = container.querySelector('#ctfTask3Badge');
+  const ctfB64Input = container.querySelector('#ctfB64Input');
+  const ctfDecodeBtn = container.querySelector('#ctfDecodeBtn');
+  const ctfTask2Status = container.querySelector('#ctfTask2Status');
+  const ctfAuthForm = container.querySelector('#ctfAuthForm');
+  const ctfUserInput = container.querySelector('#ctfUserInput');
+  const ctfPinInput = container.querySelector('#ctfPinInput');
+  const ctfHandleInput = container.querySelector('#ctfHandleInput');
+  const ctfLoginBtn = container.querySelector('#ctfLoginBtn');
+  const ctfAuthStatus = container.querySelector('#ctfAuthStatus');
+  const ctfRootPanel = container.querySelector('#ctfRootPanel');
+  const ctfRootBanner = container.querySelector('#ctfRootBanner');
+  const ctfRootFiles = container.querySelector('#ctfRootFiles');
+  const ctfExfilBtn = container.querySelector('#ctfExfilBtn');
+  const ctfTrapPanel = container.querySelector('#ctfTrapPanel');
+  const ctfCapRefBadge = container.querySelector('#ctfCapRefBadge');
+  const ctfFingerprintGrid = container.querySelector('#ctfFingerprintGrid');
+  const ctfTrophyFlag = container.querySelector('#ctfTrophyFlag');
+  const ctfCopyFlagBtn = container.querySelector('#ctfCopyFlagBtn');
+  const ctfOpenSentinelBtn = container.querySelector('#ctfOpenSentinelBtn');
+  const ctfResetBtn = container.querySelector('#ctfResetBtn');
+
+  let ctfStartedAt = Date.now();
+  let ctfStagingData = null;
+  let ctfCaptureId = null;
+
+  ctfReconBtn?.addEventListener('click', async () => {
+    ctfStartedAt = Date.now();
+    ctfReconBtn.disabled = true;
+    ctfReconBtn.textContent = 'Scanning...';
+    ctx.sound.playClick();
+    try {
+      const [robRes, stgRes] = await Promise.all([
+        fetch('/robots.txt', { cache: 'no-store' }),
+        fetch('/api/vault-staging', { cache: 'no-store' }),
+      ]);
+      const robTxt = robRes.ok ? await robRes.text() : '(robots.txt unavailable)';
+      const stg = await stgRes.json().catch(() => ({}));
+      if (!stgRes.ok || !stg.ok) {
+        ctfReconOut.textContent = stg.error || 'Failed to enumerate /api/vault-staging.';
+        return;
+      }
+      ctfStagingData = stg;
+      ctfReconOut.textContent = `=== /robots.txt (HTTP ${robRes.status}) ===\n${robTxt.trim()}\n\n=== /api/vault-staging (HTTP ${stgRes.status}) ===\n${stg.leakedConfig}`;
+      ctfTask1Badge.textContent = 'SOLVED';
+      ctfTask1Badge.className = 'chip emerald';
+      ctfB64Input.value = stg.staging_note_b64 || '';
+      ctfUserInput.value = 'netops_khi';
+      ctfSendHashBtn.disabled = false;
+      ctx.toast('Found leaked staging config in /api/vault-staging');
+    } catch {
+      ctfReconOut.textContent = 'Unable to reach /api/vault-staging.';
+    } finally {
+      ctfReconBtn.disabled = false;
+      ctfReconBtn.textContent = 'Scan /robots.txt & Staging';
+    }
+  });
+
+  ctfSendHashBtn?.addEventListener('click', () => {
+    if (!ctfStagingData?.pin_md5) return;
+    hashPlainInput.value = ctfPinInput.value.trim() || 'KHI-2486';
+    hashVerifyInput.value = ctfStagingData.pin_md5;
+    switchTab('hash');
+    refreshHashLab();
+    ctx.sound.playClick();
+    ctx.toast('Sent staging MD5 hash to HashLab');
+  });
+
+  ctfDecodeBtn?.addEventListener('click', () => {
+    const raw = ctfB64Input.value.trim();
+    if (!raw) {
+      ctfTask2Status.className = 'crypto-status fail';
+      ctfTask2Status.textContent = 'Paste a base64 token from Task 01 first.';
+      return;
+    }
+    try {
+      const decoded = atob(raw).trim();
+      ctfPinInput.value = decoded;
+      ctfTask2Badge.textContent = 'DECODED';
+      ctfTask2Badge.className = 'chip emerald';
+      ctfTask2Status.className = 'crypto-status ok';
+      ctfTask2Status.textContent = `Decoded token → ${decoded} (copied into Task 03 PIN field).`;
+      ctx.sound.playWindowSnap();
+    } catch {
+      ctfTask2Status.className = 'crypto-status fail';
+      ctfTask2Status.textContent = 'Invalid Base64 string.';
+    }
+  });
+
+  ctfAuthForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = ctfUserInput.value.trim();
+    const pin = ctfPinInput.value.trim();
+    const handle = ctfHandleInput.value.trim() || 'anonymous';
+    const elapsedSec = Math.max(1, Math.round((Date.now() - ctfStartedAt) / 1000));
+    ctfLoginBtn.disabled = true;
+    ctfLoginBtn.textContent = 'Authenticating...';
+    ctfAuthStatus.style.display = 'none';
+    ctx.sound.playClick();
+    try {
+      const r = await fetch('/api/vault-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', username, pin, handle, elapsedSec }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.ok) {
+        ctfAuthStatus.className = 'crypto-status fail';
+        ctfAuthStatus.textContent = data.error || 'Authentication denied.';
+        ctfAuthStatus.style.display = 'flex';
+        return;
+      }
+      ctfCaptureId = data.captureId || null;
+      ctfTask3Badge.textContent = 'ROOT';
+      ctfTask3Badge.className = 'chip emerald';
+      ctfRootBanner.textContent = `ROOT ACCESS GRANTED — ${data.sessionBanner}`;
+      const listing = (data.files || []).map((f) => `${f.perms}  1 root root  ${f.size.padEnd(6, ' ')}  ${f.name}`).join('\n');
+      ctfRootFiles.textContent = `${data.motd}\n\nroot@KHI-VAULT-01:~# ls -la\n${listing}`;
+      ctfRootPanel.style.display = 'flex';
+      ctfTrapPanel.style.display = 'none';
+      if (data.event) {
+        window.dispatchEvent(new CustomEvent('ya:ctf-trapped', { detail: data.event }));
+      }
+      ctx.toast('Authenticated to KHI-VAULT-01 as root');
+    } catch {
+      ctfAuthStatus.className = 'crypto-status fail';
+      ctfAuthStatus.textContent = 'Network error reaching /api/vault-auth.';
+      ctfAuthStatus.style.display = 'flex';
+    } finally {
+      ctfLoginBtn.disabled = false;
+      ctfLoginBtn.textContent = 'Authenticate to KHI-VAULT';
+    }
+  });
+
+  ctfExfilBtn?.addEventListener('click', async () => {
+    const handle = ctfHandleInput.value.trim() || 'anonymous';
+    const pin = ctfPinInput.value.trim();
+    const elapsedSec = Math.max(1, Math.round((Date.now() - ctfStartedAt) / 1000));
+    ctfExfilBtn.disabled = true;
+    ctfExfilBtn.textContent = 'Exfiltrating...';
+    ctx.sound.playSurgeAlert?.();
+    try {
+      const r = await fetch('/api/vault-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'exfil', captureId: ctfCaptureId, pin, handle, elapsedSec }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.ok) {
+        ctx.toast(data.error || 'Exfiltration failed', 'danger');
+        return;
+      }
+      const fp = data.fingerprint || {};
+      ctfRootPanel.style.display = 'none';
+      ctfTrapPanel.style.display = 'flex';
+      ctfCapRefBadge.textContent = data.captureRef || 'CAPTURED';
+      ctfTrophyFlag.textContent = data.trophyFlag || '—';
+      ctfTask3Badge.textContent = 'TRAPPED';
+      ctfTask3Badge.className = 'chip crimson';
+      ctfFingerprintGrid.innerHTML = `
+        <div class="labs-kv"><span class="ins-k">LOGGED IP</span><span class="ins-v crimson tabular">${escapeLabHtml(fp.ip)}</span></div>
+        <div class="labs-kv"><span class="ins-k">LOCATION / ASN</span><span class="ins-v amber">${escapeLabHtml(fp.city)} (${escapeLabHtml(fp.cc)}) · ${escapeLabHtml(fp.asn)}</span></div>
+        <div class="labs-kv"><span class="ins-k">SOLVE TIME</span><span class="ins-v cyan tabular">${fp.elapsedSec ?? elapsedSec}s</span></div>
+        <div class="labs-kv"><span class="ins-k">TOTAL TRAPPED</span><span class="ins-v tabular">${Number(data.totalTrapped) || 1}</span></div>
+        <div class="labs-kv" style="grid-column:1/-1;"><span class="ins-k">USER-AGENT</span><span class="ins-v">${escapeLabHtml(fp.ua)}</span></div>
+      `;
+      if (data.event) {
+        window.dispatchEvent(new CustomEvent('ya:ctf-trapped', { detail: data.event }));
+      }
+      ctx.toast(`GOTCHA! Logged ${fp.ip} (${data.captureRef})`, 'danger');
+    } catch {
+      ctx.toast('Network error triggering exfil endpoint', 'danger');
+    } finally {
+      ctfExfilBtn.disabled = false;
+      ctfExfilBtn.textContent = 'Exfiltrate root_flag.txt & master_aes256.key';
+    }
+  });
+
+  ctfCopyFlagBtn?.addEventListener('click', () => {
+    const flag = ctfTrophyFlag.textContent.trim();
+    if (flag && flag !== '—') ctx.copyText(flag, 'Copied CTF trophy flag');
+  });
+  ctfOpenSentinelBtn?.addEventListener('click', () => ctx.openApp('sentinel'));
+  ctfResetBtn?.addEventListener('click', () => {
+    ctfCaptureId = null;
+    ctfStartedAt = Date.now();
+    ctfRootPanel.style.display = 'none';
+    ctfTrapPanel.style.display = 'none';
+    ctfAuthStatus.style.display = 'none';
+    ctfTask3Badge.textContent = 'LOCKED';
+    ctfTask3Badge.className = 'chip';
   });
 
   // ── 5. Subnet & VLSM Calculator ──

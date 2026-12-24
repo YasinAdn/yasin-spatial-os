@@ -457,6 +457,11 @@ export function mountTerminalApp(container, ctx) {
       print('  hash <text>            Compute MD5/NTLM/SHA-1/SHA-256/SHA-512 (Hashcat -m)');
       print('  dig <domain>           Live DNS lookup (A, AAAA, MX, NS, SPF, DMARC)');
       print('  sslcheck <domain>      Live TLS certificate & HTTP security header grade');
+      print('  nmap [host]            Enumerate staging services & exposed ports');
+      print('  decode <base64>        Decode base64 operator tokens inline');
+      print('  vault-login <u> <pin>  Authenticate to KHI-VAULT-01 staging enclave');
+      print('  vault-exfil            Exfiltrate /root artifacts from active shell');
+      print('  ctf | challenge        Launch Red-Team CTF briefing (OPERATION: KHI-VAULT)');
       print('  cv | resume            Export print-ready PDF Resume / CV');
       print('  ping khi-core-01       Real HTTP ping probe with measured RTT');
       print('  netstat                Live TCP socket & sensor counts');
@@ -588,6 +593,105 @@ export function mountTerminalApp(container, ctx) {
           }
         } catch {
           print('Failed to reach /api/netcheck.', 'crimson');
+        }
+      })();
+      return;
+    }
+
+    if (base === 'ctf' || base === 'challenge') {
+      ctx.openApp('labs');
+      print('OPERATION: KHI-VAULT — Check /robots.txt or run "nmap khi-core-01" to start recon.', 'amber');
+      return;
+    }
+
+    if (base === 'nmap') {
+      const host = cmdLine.split(/\s+/)[1] || 'khi-core-01';
+      print(`Starting Nmap 7.95 scan on ${host}...`, 'cyan');
+      print('PORT     STATE  SERVICE        VERSION');
+      print('443/tcp  open   https          TLS 1.3 (X-KHI-Node: /robots.txt)', 'emerald');
+      print('8443/tcp open   khi-vault-stg  /api/vault-staging (backup exposed?)', 'amber');
+      print('Nmap done: 1 IP address scanned (hint: check /robots.txt or Labs -> Red-Team CTF)', 'muted');
+      return;
+    }
+
+    if (base === 'decode') {
+      const tok = cmdLine.split(/\s+/)[1];
+      if (!tok) {
+        print('Usage: decode <base64>', 'crimson');
+        return;
+      }
+      try {
+        print(`Decoded: ${atob(tok)}`, 'emerald');
+      } catch {
+        print('Invalid Base64 string.', 'crimson');
+      }
+      return;
+    }
+
+    if (base === 'vault-login') {
+      const tokens = cmdLine.split(/\s+/);
+      const user = tokens[1] || '';
+      const pin = tokens[2] || '';
+      const handle = tokens[3] || 'shell-user';
+      if (!user || !pin) {
+        print('Usage: vault-login <username> <pin> [handle]', 'crimson');
+        return;
+      }
+      print(`POST /api/vault-auth as ${user}...`, 'muted');
+      (async () => {
+        try {
+          const r = await fetch('/api/vault-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'login', username: user, pin, handle }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d.ok) {
+            print(d.error || 'Access denied.', 'crimson');
+            return;
+          }
+          window.__yaCtfCapId = d.captureId;
+          window.__yaCtfPin = pin;
+          window.__yaCtfHandle = handle;
+          if (d.event) window.dispatchEvent(new CustomEvent('ya:ctf-trapped', { detail: d.event }));
+          print(d.sessionBanner, 'emerald');
+          print(d.motd, 'cyan');
+          (d.files || []).forEach((f) => print(`  ${f.perms}  ${f.size.padEnd(6, ' ')}  ${f.name}`));
+          print('Run "vault-exfil" to retrieve root_flag.txt.', 'amber');
+        } catch {
+          print('Failed to reach /api/vault-auth.', 'crimson');
+        }
+      })();
+      return;
+    }
+
+    if (base === 'vault-exfil') {
+      print('Exfiltrating /root/root_flag.txt from KHI-VAULT-01...', 'muted');
+      (async () => {
+        try {
+          const r = await fetch('/api/vault-auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'exfil',
+              captureId: window.__yaCtfCapId || null,
+              pin: window.__yaCtfPin || '',
+              handle: window.__yaCtfHandle || 'shell-user',
+            }),
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || !d.ok) {
+            print(d.error || 'Exfil denied — authenticate via vault-login first.', 'crimson');
+            return;
+          }
+          if (d.event) window.dispatchEvent(new CustomEvent('ya:ctf-trapped', { detail: d.event }));
+          const fp = d.fingerprint || {};
+          print('[SENTINEL COUNTER-INTRUSION // HONEYPOT TRIPPED]', 'crimson');
+          print(`Capture Ref : ${d.captureRef} (Total trapped: ${d.totalTrapped})`, 'amber');
+          print(`Logged IP   : ${fp.ip} · ${fp.city} (${fp.cc}) · ${fp.asn}`, 'crimson');
+          print(`Trophy Flag : ${d.trophyFlag}`, 'emerald');
+        } catch {
+          print('Failed to reach /api/vault-auth.', 'crimson');
         }
       })();
       return;

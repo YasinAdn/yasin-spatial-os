@@ -95,3 +95,18 @@ CREATE TABLE IF NOT EXISTS soc_messages (
 
 CREATE INDEX IF NOT EXISTS idx_soc_messages_created_at
   ON soc_messages (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS soc_captures (
+  id BIGSERIAL PRIMARY KEY,
+  handle TEXT NOT NULL DEFAULT 'anonymous',
+  stage TEXT NOT NULL DEFAULT 'vault_breach',
+  ip TEXT NOT NULL,
+  geo JSONB NOT NULL DEFAULT '{}'::jsonb,
+  user_agent TEXT NOT NULL DEFAULT '—',
+  headers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  elapsed_sec INT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_soc_captures_created_at
+  ON soc_captures (created_at DESC);

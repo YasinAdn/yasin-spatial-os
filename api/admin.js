@@ -6,6 +6,7 @@ import {
   isAdminRequest,
   verifySameOrigin,
 } from '../lib/auth.mjs';
+import { listCaptures, deleteCapture } from '../lib/ctf.mjs';
 import {
   checkEndpointRateLimit,
   listContactMessages,
@@ -30,6 +31,18 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, ...result });
       } catch (err) {
         return res.status(500).json({ ok: false, error: err.message || 'Failed to load messages' });
+      }
+    }
+
+    if (parsed.searchParams.get('captures') === '1') {
+      if (!authenticated) {
+        return res.status(401).json({ ok: false, error: 'Admin authentication required', requiresAdmin: true });
+      }
+      try {
+        const result = await listCaptures(50);
+        return res.status(200).json({ ok: true, ...result });
+      } catch (err) {
+        return res.status(500).json({ ok: false, error: err.message || 'Failed to load captures' });
       }
     }
 
@@ -76,6 +89,14 @@ export default async function handler(req, res) {
           return res.status(401).json({ ok: false, error: 'Admin authentication required', requiresAdmin: true });
         }
         const result = await deleteContactMessage(body.id);
+        return res.status(result.ok ? 200 : 400).json(result);
+      }
+
+      if (action === 'delete_capture') {
+        if (!isAdminRequest(req)) {
+          return res.status(401).json({ ok: false, error: 'Admin authentication required', requiresAdmin: true });
+        }
+        const result = await deleteCapture(body.id);
         return res.status(result.ok ? 200 : 400).json(result);
       }
 

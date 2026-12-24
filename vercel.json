@@ -30,6 +30,10 @@
         {
           "key": "Cross-Origin-Opener-Policy",
           "value": "same-origin"
+        },
+        {
+          "key": "X-KHI-Node",
+          "value": "KHI-CORE-01 (ops: /robots.txt)"
         }
       ]
     }

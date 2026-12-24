@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# KHI-VAULT staging — internal netops only
+Disallow: /api/vault-staging
