@@ -109,6 +109,129 @@ function fallbackCopy(text, label) {
   showToast(label);
 }
 
+// 0. Global Admin Auth Controller (HttpOnly Cookie Session)
+const adminModalEl = document.getElementById('adminModal');
+const adminFormEl = document.getElementById('adminModalForm');
+const adminDescEl = document.getElementById('adminModalDesc');
+const adminPassEl = document.getElementById('adminPasswordInput');
+const adminErrEl = document.getElementById('adminModalError');
+const adminSubmitEl = document.getElementById('adminModalSubmit');
+const adminCancelEl = document.getElementById('adminModalCancel');
+const adminCloseEl = document.getElementById('adminModalClose');
+
+let adminResolve = null;
+
+function setAdminState(authenticated) {
+  window.__yaAdmin.authenticated = Boolean(authenticated);
+  window.dispatchEvent(new CustomEvent('ya:admin-change', {
+    detail: { authenticated: window.__yaAdmin.authenticated },
+  }));
+}
+
+function closeAdminModal(result = false) {
+  if (!adminModalEl) return;
+  adminModalEl.classList.remove('open');
+  adminModalEl.setAttribute('aria-hidden', 'true');
+  if (adminPassEl) adminPassEl.value = '';
+  if (adminErrEl) {
+    adminErrEl.style.display = 'none';
+    adminErrEl.textContent = '';
+  }
+  const done = adminResolve;
+  adminResolve = null;
+  if (done) done(Boolean(result));
+}
+
+window.__yaAdmin = {
+  authenticated: false,
+  configured: true,
+  async check() {
+    try {
+      const r = await fetch('/api/admin', { cache: 'no-store' });
+      if (!r.ok) return false;
+      const data = await r.json().catch(() => ({}));
+      window.__yaAdmin.configured = Boolean(data.configured);
+      setAdminState(Boolean(data.authenticated));
+      return window.__yaAdmin.authenticated;
+    } catch {
+      return false;
+    }
+  },
+  async login(password) {
+    const r = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'login', password }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok && data.ok) {
+      setAdminState(true);
+      sound.playWindowSnap();
+      showToast('Admin controls unlocked (12h session)');
+      return { ok: true };
+    }
+    return { ok: false, error: data.error || 'Authentication failed.' };
+  },
+  async logout() {
+    try {
+      await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      });
+    } catch {}
+    setAdminState(false);
+    sound.playClick();
+    showToast('Admin session locked');
+  },
+  promptLogin(reason = 'Enter your server ADMIN_PASSWORD to unlock SOC controls and the private Neon inbox.') {
+    if (!adminModalEl) return Promise.resolve(false);
+    if (window.__yaAdmin.authenticated) return Promise.resolve(true);
+    if (adminResolve) adminResolve(false);
+    if (adminDescEl) adminDescEl.textContent = reason;
+    if (adminErrEl) {
+      adminErrEl.style.display = 'none';
+      adminErrEl.textContent = '';
+    }
+    adminModalEl.classList.add('open');
+    adminModalEl.setAttribute('aria-hidden', 'false');
+    setTimeout(() => adminPassEl?.focus(), 40);
+    return new Promise((resolve) => {
+      adminResolve = resolve;
+    });
+  },
+};
+
+adminCancelEl?.addEventListener('click', () => closeAdminModal(false));
+adminCloseEl?.addEventListener('click', () => closeAdminModal(false));
+adminModalEl?.addEventListener('click', (e) => {
+  if (e.target === adminModalEl) closeAdminModal(false);
+});
+adminFormEl?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pw = adminPassEl?.value || '';
+  if (!pw) return;
+  adminSubmitEl.disabled = true;
+  adminSubmitEl.textContent = 'Verifying...';
+  adminErrEl.style.display = 'none';
+  try {
+    const res = await window.__yaAdmin.login(pw);
+    if (res.ok) {
+      closeAdminModal(true);
+    } else {
+      adminErrEl.textContent = res.error;
+      adminErrEl.style.display = 'flex';
+      adminPassEl.select();
+    }
+  } catch {
+    adminErrEl.textContent = 'Network error reaching /api/admin.';
+    adminErrEl.style.display = 'flex';
+  } finally {
+    adminSubmitEl.disabled = false;
+    adminSubmitEl.textContent = 'Unlock';
+  }
+});
+
 // 1. Initialize 3D Core-X1 hardware & Fresnel defense shield
 const scene3d = new SpatialScene(canvasEl);
 
@@ -802,7 +925,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
-    if (bootSplashEl && !bootSplashEl.classList.contains('is-hidden')) {
+    if (adminModalEl && adminModalEl.classList.contains('open')) {
+      closeAdminModal(false);
+    } else if (bootSplashEl && !bootSplashEl.classList.contains('is-hidden')) {
       dismissBootSplash();
     } else if (palette.isOpen) {
       palette.close();

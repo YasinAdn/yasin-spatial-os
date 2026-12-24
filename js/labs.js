@@ -6,6 +6,14 @@
    4) Cisco CIDR / Subnet & VLSM Calculator (+ CLI export)
    ═══════════════════════════════════════════════════════════════ */
 
+function escapeLabHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 function ipToInt(ip) {
   const parts = String(ip || '').trim().split('.');
   if (parts.length !== 4) return null;
@@ -764,11 +772,11 @@ export function mountLabsApp(container, ctx) {
       <section class="labs-pane" data-labs-pane="netcheck">
         <div class="labs-card">
           <div class="net-bar">
-            <input type="text" class="field-input labs-mono" id="labNetDomainInput" value="yasin-spatial-os.vercel.app" placeholder="Enter domain (e.g. cloudflare.com)" autocomplete="off" />
+            <input type="text" class="field-input labs-mono" id="labNetDomainInput" value="portfolioyasin.vercel.app" placeholder="Enter domain (e.g. cloudflare.com)" autocomplete="off" />
             <button type="button" class="action-btn primary" id="labNetRunBtn">Run Live Audit</button>
           </div>
           <div class="labs-presets" style="margin-top:2px;">
-            <button type="button" class="chip" data-net-preset="yasin-spatial-os.vercel.app">yasin-spatial-os.vercel.app</button>
+            <button type="button" class="chip" data-net-preset="portfolioyasin.vercel.app">portfolioyasin.vercel.app</button>
             <button type="button" class="chip" data-net-preset="cloudflare.com">cloudflare.com</button>
             <button type="button" class="chip" data-net-preset="github.com">github.com</button>
             <button type="button" class="chip" data-net-preset="neon.tech">neon.tech</button>
@@ -1328,7 +1336,7 @@ export function mountLabsApp(container, ctx) {
     lastCidr = cidrInput.value;
     const res = calculateSubnet(lastCidr, splitCount);
     if (!res.ok) {
-      subnetBody.innerHTML = `<div class="crypto-status fail">${res.error}</div>`;
+      subnetBody.innerHTML = `<div class="crypto-status fail">${escapeLabHtml(res.error)}</div>`;
       return;
     }
 

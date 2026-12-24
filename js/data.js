@@ -17,7 +17,7 @@ export const PROFILE = {
   coordinates: '24.86°N · 67.01°E',
   timezone: 'Asia/Karachi',
   education: 'CCNA 200-301 @ Cisco Systems',
-  curlCommand: 'curl https://yasinadnan1.vercel.app/curl.txt',
+  curlCommand: 'curl https://portfolioyasin.vercel.app/curl.txt',
   portrait: 'assets/profile.jpg',
   availability: 'ONLINE · OPEN TO ENGAGEMENTS',
   bio: [
@@ -40,7 +40,7 @@ export const PROFILE = {
     linkedinLabel: 'linkedin.com/in/yasin-a-9b04502a9',
     github: 'https://github.com/YasinAdn',
     githubLabel: 'github.com/YasinAdn',
-    portfolio: 'https://yasinadnan1.vercel.app',
+    portfolio: 'https://portfolioyasin.vercel.app',
   },
 };
 
@@ -72,7 +72,7 @@ WhatsApp : https://wa.me/923002303760
 - Velocity Redesign : https://velocityredesign.vercel.app
 - Purple Flame Media: https://purpleflame.vercel.app
 
-Visit my full portfolio at https://yasinadnan1.vercel.app`;
+Visit my full portfolio at https://portfolioyasin.vercel.app`;
 
 export const EXPERIENCE = [
   {

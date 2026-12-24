@@ -1,4 +1,5 @@
-import { auditDomain, getRecentAudits } from '../lib/netcheck.mjs';
+import { auditDomain, getRecentAudits, checkEndpointRateLimit } from '../lib/netcheck.mjs';
+import { getClientIp } from '../lib/sensor.mjs';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -10,6 +11,14 @@ export default async function handler(req, res) {
     if (parsed.searchParams.get('recent') === '1') {
       const recent = await getRecentAudits(8);
       return res.status(200).json({ ok: true, ...recent });
+    }
+    const ip = getClientIp(req);
+    const rl = await checkEndpointRateLimit(ip, 'netcheck', 12, 60);
+    if (!rl.allowed) {
+      return res.status(429).json({
+        ok: false,
+        error: `Rate limit reached (12 audits/min). Retry in ${rl.retryAfterSec}s.`,
+      });
     }
     const domain = parsed.searchParams.get('domain') || '';
     const result = await auditDomain(domain);

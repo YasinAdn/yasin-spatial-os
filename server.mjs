@@ -19,7 +19,22 @@ import {
   clearTelemetry,
   readBodyJson,
 } from './lib/sensor.mjs';
-import { auditDomain, getRecentAudits, saveContactMessage } from './lib/netcheck.mjs';
+import {
+  isAdminConfigured,
+  verifyAdminPassword,
+  issueAdminCookie,
+  clearAdminCookie,
+  isAdminRequest,
+  verifySameOrigin,
+} from './lib/auth.mjs';
+import {
+  auditDomain,
+  getRecentAudits,
+  saveContactMessage,
+  checkEndpointRateLimit,
+  listContactMessages,
+  deleteContactMessage,
+} from './lib/netcheck.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,11 +74,27 @@ function broadcast(eventName, payload) {
   }
 }
 
-function sendJson(res, status, obj) {
+const LOCAL_SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'sha256-W2TZZOqE6YayjYKIFvTBk7rz58r0UMjRwvMSXtelNKc=' 'sha256-YAb+jG4UEszBNSNt+dYJtq+EC1j2rwJV+tNgzT+dkYE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://cdn.jsdelivr.net; frame-src 'self' about: blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+
+function applySecurityHeaders(res) {
+  for (const [k, v] of Object.entries(LOCAL_SECURITY_HEADERS)) {
+    res.setHeader(k, v);
+  }
+}
+
+function sendJson(res, status, obj, extraHeaders = {}) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   });
   res.end(body);
 }
@@ -88,6 +119,7 @@ async function refreshSnapshot(force = false) {
 }
 
 const server = http.createServer(async (req, res) => {
+  applySecurityHeaders(res);
   const startNs = process.hrtime.bigint();
   const rawUrl = req.url || '/';
   let parsedUrl;
@@ -140,7 +172,75 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/admin' && req.method === 'GET') {
+      const authenticated = isAdminRequest(req);
+      const configured = isAdminConfigured();
+      if (parsedUrl.searchParams.get('messages') === '1') {
+        if (!authenticated) {
+          sendJson(res, 401, { ok: false, error: 'Admin authentication required', requiresAdmin: true });
+          return;
+        }
+        const result = await listContactMessages(30);
+        sendJson(res, 200, { ok: true, ...result });
+        return;
+      }
+      sendJson(res, 200, { ok: true, authenticated, configured });
+      return;
+    }
+
+    if (pathname === '/api/admin' && req.method === 'POST') {
+      const csrf = verifySameOrigin(req);
+      if (!csrf.ok) {
+        sendJson(res, 403, { ok: false, error: csrf.error });
+        return;
+      }
+      const body = await readBodyJson(req);
+      const action = String(body.action || '').toLowerCase();
+      if (action === 'logout') {
+        sendJson(res, 200, { ok: true, authenticated: false }, { 'Set-Cookie': clearAdminCookie(req) });
+        return;
+      }
+      if (action === 'login') {
+        if (!isAdminConfigured()) {
+          sendJson(res, 503, { ok: false, error: 'ADMIN_PASSWORD is not configured on this server.' });
+          return;
+        }
+        const ip = getClientIp(req);
+        const rl = await checkEndpointRateLimit(ip, 'admin', 6, 300);
+        if (!rl.allowed) {
+          sendJson(res, 429, { ok: false, error: `Too many login attempts. Retry in ${rl.retryAfterSec}s.` });
+          return;
+        }
+        if (!verifyAdminPassword(body.password)) {
+          sendJson(res, 401, { ok: false, error: 'Invalid admin password.' });
+          return;
+        }
+        sendJson(res, 200, { ok: true, authenticated: true }, { 'Set-Cookie': issueAdminCookie(req) });
+        return;
+      }
+      if (action === 'delete_message') {
+        if (!isAdminRequest(req)) {
+          sendJson(res, 401, { ok: false, error: 'Admin authentication required', requiresAdmin: true });
+          return;
+        }
+        const result = await deleteContactMessage(body.id);
+        sendJson(res, result.ok ? 200 : 400, result);
+        return;
+      }
+      sendJson(res, 400, { ok: false, error: 'Unknown admin action.' });
+      return;
+    }
+
     if (pathname === '/api/defense-mode' && req.method === 'POST') {
+      const csrf = verifySameOrigin(req);
+      if (!csrf.ok) {
+        sendJson(res, 403, { ok: false, error: csrf.error });
+        return;
+      }
+      if (!isAdminRequest(req)) {
+        sendJson(res, 401, { ok: false, error: 'Admin authentication required', requiresAdmin: true });
+        return;
+      }
       const body = await readBodyJson(req);
       const result = await setDefenseMode(body.mode);
       if (result.ok) {
@@ -154,6 +254,15 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/ban' && req.method === 'POST') {
+      const csrf = verifySameOrigin(req);
+      if (!csrf.ok) {
+        sendJson(res, 403, { ok: false, error: csrf.error });
+        return;
+      }
+      if (!isAdminRequest(req)) {
+        sendJson(res, 401, { ok: false, error: 'Admin authentication required', requiresAdmin: true });
+        return;
+      }
       const body = await readBodyJson(req);
       const action = String(body.action || 'ban').toLowerCase();
       const result = action === 'unban'
@@ -170,6 +279,15 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/telemetry/clear' && req.method === 'POST') {
+      const csrf = verifySameOrigin(req);
+      if (!csrf.ok) {
+        sendJson(res, 403, { ok: false, error: csrf.error });
+        return;
+      }
+      if (!isAdminRequest(req)) {
+        sendJson(res, 401, { ok: false, error: 'Admin authentication required', requiresAdmin: true });
+        return;
+      }
       const snap = await clearTelemetry();
       snap.activeConnections = activeConnections;
       cachedSnap = snap;
@@ -185,6 +303,12 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 200, { ok: true, ...recent });
         return;
       }
+      const ip = getClientIp(req);
+      const rl = await checkEndpointRateLimit(ip, 'netcheck', 12, 60);
+      if (!rl.allowed) {
+        sendJson(res, 429, { ok: false, error: `Rate limit reached (12 audits/min). Retry in ${rl.retryAfterSec}s.` });
+        return;
+      }
       const domain = parsedUrl.searchParams.get('domain') || '';
       const result = await auditDomain(domain);
       sendJson(res, result.ok ? 200 : 400, result);
@@ -192,13 +316,34 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/contact' && req.method === 'POST') {
+      const csrf = verifySameOrigin(req);
+      if (!csrf.ok) {
+        sendJson(res, 403, { ok: false, error: csrf.error });
+        return;
+      }
       const body = await readBodyJson(req);
+      // Silent honeypot trap — drop bots without persisting to Neon
+      if (String(body.website || '').trim().length > 0) {
+        sendJson(res, 200, {
+          ok: true,
+          storage: 'neon',
+          receiptId: 'MSG-0000',
+          createdAt: new Date().toISOString(),
+        });
+        return;
+      }
+      const ip = getClientIp(req);
+      const rl = await checkEndpointRateLimit(ip, 'contact', 3, 600);
+      if (!rl.allowed) {
+        sendJson(res, 429, { ok: false, error: `Message rate limit reached (3 per 10 min). Retry in ${rl.retryAfterSec}s.` });
+        return;
+      }
       const result = await saveContactMessage({
         name: body.name,
         email: body.email,
         topic: body.topic,
         message: body.message,
-        ip: getClientIp(req),
+        ip,
       });
       sendJson(res, result.ok ? 200 : 400, result);
       return;

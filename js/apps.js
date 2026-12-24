@@ -6,6 +6,15 @@
 import { PROFILE, CURL_TEXT, EXPERIENCE, SKILL_GROUPS, PROJECTS } from './data.js';
 import { calculateSubnet, generateStrongPassword, computeHashSuite } from './labs.js';
 
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export const ICONS = {
   dossier: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`,
   sentinel: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`,
@@ -245,7 +254,7 @@ export function mountProjectsApp(container, ctx) {
   const renderGrid = () => {
     const list = getFiltered();
     if (!list.length) {
-      gridEl.innerHTML = `<div class="palette-empty" style="grid-column:1/-1;">No projects match "${searchQuery}".</div>`;
+      gridEl.innerHTML = `<div class="palette-empty" style="grid-column:1/-1;">No projects match "${escapeHtml(searchQuery)}".</div>`;
       return;
     }
     if (!list.some((p) => p.id === selectedId)) {
@@ -549,7 +558,7 @@ export function mountTerminalApp(container, ctx) {
     }
 
     if (base === 'dig' || base === 'sslcheck') {
-      const domain = cmdLine.split(/\s+/)[1] || 'yasin-spatial-os.vercel.app';
+      const domain = cmdLine.split(/\s+/)[1] || 'portfolioyasin.vercel.app';
       print(`Querying /api/netcheck for "${domain}"...`, 'muted');
       (async () => {
         try {
@@ -736,7 +745,10 @@ export function mountCommsApp(container, ctx) {
       <div class="comms-banner">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div class="comms-headline">Let's build something resilient.</div>
-          <span class="comms-db-pill">NEON POSTGRES · LIVE INBOX</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="comms-db-pill">NEON POSTGRES · LIVE INBOX</span>
+            <button type="button" class="soc-admin-btn" id="commsInboxBtn" title="Open private Neon Postgres message inbox">🔒 Admin Inbox</button>
+          </div>
         </div>
         <div class="comms-sub">Cisco network architecture, security audits, or flagship 3D web experiences — send a direct message straight to Neon Postgres or reach out on any channel below.</div>
       </div>
@@ -758,6 +770,7 @@ export function mountCommsApp(container, ctx) {
 
       <form class="dispatch-box" id="dispatchForm">
         <div class="section-kicker" style="margin-bottom:2px;">DIRECT MESSAGE INBOX (SAVED TO NEON POSTGRES)</div>
+        <input type="text" id="dispWebsite" name="website" class="hp-trap" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <div class="dispatch-row-3">
           <input type="text" class="field-input" id="dispName" placeholder="Your name" required />
           <input type="email" class="field-input" id="dispEmail" placeholder="Email (optional, for reply)" />
@@ -771,6 +784,18 @@ export function mountCommsApp(container, ctx) {
         </div>
         <div class="disp-receipt" id="dispReceipt" style="display:none;"></div>
       </form>
+
+      <section class="comms-inbox-panel" id="commsInboxPanel" style="display:none;" aria-label="Private Admin Inbox">
+        <div class="comms-inbox-head">
+          <span class="section-kicker" style="margin:0;">PRIVATE NEON INBOX</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="ins-inline-btn" id="commsInboxRefresh">Refresh</button>
+            <button type="button" class="ins-inline-btn" id="commsInboxLock">Lock</button>
+            <button type="button" class="ins-inline-btn" id="commsInboxClose">Close</button>
+          </div>
+        </div>
+        <div class="comms-inbox-list" id="commsInboxList"></div>
+      </section>
     </div>
   `;
 
@@ -799,10 +824,11 @@ export function mountCommsApp(container, ctx) {
     neonBtn.textContent = 'Saving...';
     receiptEl.style.display = 'none';
     try {
+      const website = container.querySelector('#dispWebsite')?.value || '';
       const r = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, topic, message: msg }),
+        body: JSON.stringify({ name, email, topic, message: msg, website }),
       });
       const data = await r.json();
       if (!r.ok || !data.ok) {
@@ -841,5 +867,128 @@ export function mountCommsApp(container, ctx) {
     const wa = `https://wa.me/923002303760?text=${encodeURIComponent(text)}`;
     window.open(wa, '_blank', 'noopener,noreferrer');
     ctx.toast('Opening WhatsApp chat');
+  });
+
+  // ── Private Admin Inbox (Authenticated via HttpOnly Cookie) ──
+  const inboxBtn = container.querySelector('#commsInboxBtn');
+  const inboxPanel = container.querySelector('#commsInboxPanel');
+  const inboxList = container.querySelector('#commsInboxList');
+  const inboxRefresh = container.querySelector('#commsInboxRefresh');
+  const inboxLock = container.querySelector('#commsInboxLock');
+  const inboxClose = container.querySelector('#commsInboxClose');
+
+  const syncInboxBtn = () => {
+    const unlocked = Boolean(window.__yaAdmin?.authenticated);
+    inboxBtn.textContent = unlocked ? '🔓 Admin Inbox' : '🔒 Admin Inbox';
+    inboxBtn.classList.toggle('unlocked', unlocked);
+  };
+  syncInboxBtn();
+  window.addEventListener('ya:admin-change', (e) => {
+    syncInboxBtn();
+    if (!e.detail?.authenticated && inboxPanel.style.display !== 'none') {
+      inboxPanel.style.display = 'none';
+    }
+  });
+
+  const renderInboxMessages = (messages = []) => {
+    if (!messages.length) {
+      inboxList.innerHTML = '<div class="soc-empty-sub" style="padding:10px 4px;text-align:center;">Inbox is empty. Direct messages saved to Neon Postgres will appear here.</div>';
+      return;
+    }
+    inboxList.innerHTML = messages.map((m) => {
+      const when = m.createdAt ? new Date(m.createdAt).toLocaleString() : '—';
+      return `
+        <article class="comms-msg-card" data-msg-id="${Number(m.id)}">
+          <div class="comms-msg-head">
+            <div class="comms-msg-meta">
+              <span class="chip cyan">${escapeHtml(m.receiptId)}</span>
+              <strong>${escapeHtml(m.topic)}</strong>
+              <span class="comms-msg-from">${escapeHtml(m.name)}${m.email ? ` &lt;${escapeHtml(m.email)}&gt;` : ''}</span>
+            </div>
+            <button type="button" class="ins-inline-btn danger" data-del-msg="${Number(m.id)}">Delete</button>
+          </div>
+          <div class="comms-msg-body">${escapeHtml(m.message)}</div>
+          <div class="comms-msg-foot tabular">${escapeHtml(when)} · IP ${escapeHtml(m.ip)}</div>
+        </article>
+      `;
+    }).join('');
+  };
+
+  const loadInboxMessages = async (allowPrompt = true) => {
+    inboxList.innerHTML = '<div class="soc-empty-sub" style="padding:10px 4px;">Loading private messages...</div>';
+    try {
+      const r = await fetch('/api/admin?messages=1', { cache: 'no-store' });
+      if (r.status === 401) {
+        if (!allowPrompt || !window.__yaAdmin) {
+          inboxPanel.style.display = 'none';
+          return false;
+        }
+        const unlocked = await window.__yaAdmin.promptLogin('Unlock private Neon Postgres message inbox.');
+        if (!unlocked) {
+          inboxPanel.style.display = 'none';
+          return false;
+        }
+        return loadInboxMessages(false);
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.ok) {
+        inboxList.innerHTML = `<div class="crypto-status fail">${escapeHtml(data.error || 'Failed to load messages.')}</div>`;
+        return false;
+      }
+      renderInboxMessages(data.messages || []);
+      return true;
+    } catch {
+      inboxList.innerHTML = '<div class="crypto-status fail">Unable to reach /api/admin.</div>';
+      return false;
+    }
+  };
+
+  inboxBtn.addEventListener('click', async () => {
+    ctx.sound.playClick();
+    if (inboxPanel.style.display !== 'none') {
+      inboxPanel.style.display = 'none';
+      return;
+    }
+    inboxPanel.style.display = 'flex';
+    await loadInboxMessages(true);
+  });
+
+  inboxRefresh.addEventListener('click', () => loadInboxMessages(true));
+  inboxClose.addEventListener('click', () => { inboxPanel.style.display = 'none'; });
+  inboxLock.addEventListener('click', async () => {
+    await window.__yaAdmin?.logout();
+    inboxPanel.style.display = 'none';
+  });
+
+  inboxList.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-del-msg]');
+    if (!delBtn) return;
+    const msgId = Number(delBtn.dataset.delMsg);
+    delBtn.disabled = true;
+    try {
+      const r = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_message', id: msgId }),
+      });
+      if (r.status === 401) {
+        const unlocked = await window.__yaAdmin?.promptLogin('Admin session expired. Re-authenticate to delete message.');
+        if (unlocked) {
+          await loadInboxMessages(false);
+        }
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data.ok) {
+        ctx.toast(`Deleted message #${msgId}`);
+        await loadInboxMessages(false);
+      } else {
+        ctx.toast(data.error || 'Failed to delete message', 'danger');
+      }
+    } catch {
+      ctx.toast('Network error deleting message', 'danger');
+    } finally {
+      delBtn.disabled = false;
+    }
   });
 }

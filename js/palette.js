@@ -85,7 +85,10 @@ export class CommandPalette {
     });
 
     if (!this.filtered.length) {
-      this.list.innerHTML = `<div class="palette-empty">No commands matching "${this.input.value}"</div>`;
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'palette-empty';
+      emptyEl.textContent = `No commands matching "${this.input.value}"`;
+      this.list.replaceChildren(emptyEl);
       return;
     }
 

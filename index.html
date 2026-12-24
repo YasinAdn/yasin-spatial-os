@@ -152,6 +152,24 @@
     </div>
   </div>
 
+  <!-- Admin Authentication Modal (HttpOnly Cookie Session) -->
+  <div class="admin-modal-backdrop" id="adminModal" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Admin Authentication">
+    <form class="admin-modal-card" id="adminModalForm" autocomplete="off">
+      <div class="admin-modal-head">
+        <span class="admin-modal-badge">YA//OS ADMIN</span>
+        <button type="button" class="ins-inline-btn" id="adminModalClose">Cancel</button>
+      </div>
+      <h3 class="admin-modal-title">Admin Unlock</h3>
+      <p class="admin-modal-desc" id="adminModalDesc">Enter your server ADMIN_PASSWORD to unlock SOC controls and the private Neon inbox.</p>
+      <input type="password" class="field-input" id="adminPasswordInput" placeholder="Admin password" required autocomplete="current-password" />
+      <div class="crypto-status fail" id="adminModalError" style="display:none;"></div>
+      <div class="admin-modal-actions">
+        <button type="button" class="action-btn" id="adminModalCancel">Cancel</button>
+        <button type="submit" class="action-btn primary" id="adminModalSubmit">Unlock</button>
+      </div>
+    </form>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 

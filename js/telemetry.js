@@ -122,10 +122,13 @@ export class TelemetryEngine {
             <span class="soc-sim-dot"></span>
             <span id="socSensorText">CONNECTING SENSOR...</span>
           </span>
-          <div class="segmented" role="group" aria-label="Defense mode">
-            <button type="button" class="seg-btn active" data-mode="ips">IPS AUTO</button>
-            <button type="button" class="seg-btn" data-mode="ids">IDS MONITOR</button>
-            <button type="button" class="seg-btn" data-mode="zerotrust">ZERO-TRUST</button>
+          <div class="soc-toolbar-right">
+            <button type="button" class="soc-admin-btn" id="socAdminBtn" title="Unlock/lock admin controls (Ban, Mode, Clear)">🔒 Admin</button>
+            <div class="segmented" role="group" aria-label="Defense mode">
+              <button type="button" class="seg-btn active" data-mode="ips">IPS AUTO</button>
+              <button type="button" class="seg-btn" data-mode="ids">IDS MONITOR</button>
+              <button type="button" class="seg-btn" data-mode="zerotrust">ZERO-TRUST</button>
+            </div>
           </div>
         </div>
 
@@ -224,6 +227,7 @@ export class TelemetryEngine {
     this.exportJsonBtn = this.container.querySelector('#socExportJson');
     this.exportCsvBtn = this.container.querySelector('#socExportCsv');
     this.clearBtn = this.container.querySelector('#socClearBtn');
+    this.adminBtn = this.container.querySelector('#socAdminBtn');
   }
 
   _bindEvents() {
@@ -238,6 +242,25 @@ export class TelemetryEngine {
     this.exportJsonBtn.addEventListener('click', () => this.exportReport('json'));
     this.exportCsvBtn.addEventListener('click', () => this.exportReport('csv'));
     this.clearBtn.addEventListener('click', () => this.clearLogs());
+
+    if (this.adminBtn) {
+      const syncAdminBtn = () => {
+        const unlocked = Boolean(window.__yaAdmin?.authenticated);
+        this.adminBtn.textContent = unlocked ? '🔓 Admin' : '🔒 Admin';
+        this.adminBtn.classList.toggle('unlocked', unlocked);
+      };
+      syncAdminBtn();
+      window.addEventListener('ya:admin-change', syncAdminBtn);
+      window.__yaAdmin?.check?.();
+      this.adminBtn.addEventListener('click', async () => {
+        this.sound.playClick();
+        if (window.__yaAdmin?.authenticated) {
+          await window.__yaAdmin.logout();
+        } else {
+          await window.__yaAdmin?.promptLogin('Unlock Sentinel SOC admin actions (Ban, Defense Mode, Clear).');
+        }
+      });
+    }
 
     // Inspector tabs
     this.container.querySelectorAll('[data-ins-tab]').forEach((btn) => {
@@ -520,20 +543,42 @@ export class TelemetryEngine {
     });
   }
 
-  async setDefenseMode(mode) {
-    this.mode = mode;
-    this._syncModeButtons();
-    if (this.scene3d) this.scene3d.setDefenseMode(mode);
+  async setDefenseMode(mode, allowPrompt = true) {
+    const prevMode = this.mode;
     this.sound.playClick();
     if (this.online) {
       try {
-        await fetch('/api/defense-mode', {
+        const r = await fetch('/api/defense-mode', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ mode }),
         });
-      } catch {}
+        if (r.status === 401) {
+          if (allowPrompt && window.__yaAdmin) {
+            const ok = await window.__yaAdmin.promptLogin('Admin unlock required to change defense mode.');
+            if (ok) return this.setDefenseMode(mode, false);
+          }
+          this.mode = prevMode;
+          this._syncModeButtons();
+          return;
+        }
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.ok) {
+          this.toast(data.error || 'Failed to update mode', 'danger');
+          this.mode = prevMode;
+          this._syncModeButtons();
+          return;
+        }
+      } catch {
+        this.toast('Sensor unreachable for defense mode change', 'danger');
+        this.mode = prevMode;
+        this._syncModeButtons();
+        return;
+      }
     }
+    this.mode = mode;
+    this._syncModeButtons();
+    if (this.scene3d) this.scene3d.setDefenseMode(mode);
     this._emitStatus();
     if (!this.selectedEventId) this._renderInspector();
   }
@@ -578,7 +623,7 @@ export class TelemetryEngine {
     }
   }
 
-  async banIp(ip, reason = 'Manual SOC Block') {
+  async banIp(ip, reason = 'Manual SOC Block', allowPrompt = true) {
     this.sound.playClick();
     try {
       const r = await fetch('/api/ban', {
@@ -586,6 +631,13 @@ export class TelemetryEngine {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'ban', ip, reason }),
       });
+      if (r.status === 401) {
+        if (allowPrompt && window.__yaAdmin) {
+          const ok = await window.__yaAdmin.promptLogin(`Admin unlock required to ban ${ip}.`);
+          if (ok) return this.banIp(ip, reason, false);
+        }
+        return;
+      }
       const data = await r.json().catch(() => ({}));
       if (!r.ok || !data.ok) {
         this.toast(data.error || 'Failed to ban IP', 'danger');
@@ -600,7 +652,7 @@ export class TelemetryEngine {
     }
   }
 
-  async unbanIp(ip) {
+  async unbanIp(ip, allowPrompt = true) {
     this.sound.playClick();
     try {
       const r = await fetch('/api/ban', {
@@ -608,6 +660,13 @@ export class TelemetryEngine {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'unban', ip }),
       });
+      if (r.status === 401) {
+        if (allowPrompt && window.__yaAdmin) {
+          const ok = await window.__yaAdmin.promptLogin(`Admin unlock required to unban ${ip}.`);
+          if (ok) return this.unbanIp(ip, false);
+        }
+        return;
+      }
       const data = await r.json().catch(() => ({}));
       if (!r.ok || !data.ok) {
         this.toast(data.error || 'Failed to unban IP', 'danger');
@@ -664,12 +723,23 @@ export class TelemetryEngine {
     this.toast(`Exported ${ext.toUpperCase()} incident report (${this.events.length} events)`);
   }
 
-  async clearLogs() {
+  async clearLogs(allowPrompt = true) {
     this.sound.playClick();
     if (this.online) {
       try {
         const r = await fetch('/api/telemetry/clear', { method: 'POST' });
+        if (r.status === 401) {
+          if (allowPrompt && window.__yaAdmin) {
+            const ok = await window.__yaAdmin.promptLogin('Admin unlock required to reset telemetry.');
+            if (ok) return this.clearLogs(false);
+          }
+          return;
+        }
         const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.ok) {
+          this.toast(data.error || 'Failed to clear telemetry', 'danger');
+          return;
+        }
         this.mapArcs.length = 0;
         this.ripples.length = 0;
         if (data.snapshot) this._applySnapshot(data.snapshot);
@@ -789,13 +859,13 @@ export class TelemetryEngine {
     btn.dataset.eventId = ev.id;
     const statusCls = ev.blocked ? 'blocked' : 'logged';
     btn.innerHTML = `
-      <span class="sev-dot ${ev.severity}"></span>
-      <span class="ev-time tabular">${ev.time}</span>
+      <span class="sev-dot ${this._escapeHtml(ev.severity)}"></span>
+      <span class="ev-time tabular">${this._escapeHtml(ev.time)}</span>
       <span class="ev-main">
-        <div class="ev-vec">${ev.code}</div>
-        <div class="ev-origin">${ev.ip} · HTTP ${ev.statusCode}</div>
+        <div class="ev-vec">${this._escapeHtml(ev.code)}</div>
+        <div class="ev-origin">${this._escapeHtml(ev.ip)} · HTTP ${Number(ev.statusCode) || 0}</div>
       </span>
-      <span class="ev-status ${statusCls}">${ev.statusLabel}</span>
+      <span class="ev-status ${statusCls}">${this._escapeHtml(ev.statusLabel)}</span>
     `;
     return btn;
   }
