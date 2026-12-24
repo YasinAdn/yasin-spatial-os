@@ -1138,6 +1138,215 @@
 .vlsm-table td.cyan { color: var(--cyan); }
 .vlsm-table td.emerald { color: var(--emerald); }
 
+/* ── Password Maker & HashLab (Hashcat) ── */
+.pw-presets {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pw-hero-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  background: var(--terminal-bg);
+  border: 1px solid var(--cyan-border);
+  flex-wrap: wrap;
+}
+.pw-output-text {
+  flex: 1;
+  min-width: 180px;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  color: #38e8ff;
+  word-break: break-all;
+  letter-spacing: 0.03em;
+  user-select: all;
+}
+.pw-hero-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.pw-meter {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--glass-inset);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.pw-meter-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: var(--cyan);
+  transition: width 0.2s ease, background 0.2s ease;
+}
+.pw-meter-fill.emerald { background: linear-gradient(90deg, #059669, #2ee59d); }
+.pw-meter-fill.cyan { background: linear-gradient(90deg, #0284c7, #38e8ff); }
+.pw-meter-fill.amber { background: linear-gradient(90deg, #d97706, #ffb454); }
+.pw-meter-fill.crimson { background: linear-gradient(90deg, #dc2626, #ff4d6d); }
+
+.pw-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.pw-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--text-2);
+}
+.pw-slider-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--cyan);
+}
+.pw-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pw-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--glass-inset);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.pw-toggle-chip input {
+  accent-color: var(--cyan);
+}
+.pw-sep-select {
+  background: var(--glass-bg);
+  color: var(--text-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+.pw-batch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pw-batch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--glass-inset);
+}
+.pw-batch-code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+/* HashLab */
+.hash-controls {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.hash-field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+}
+.hash-ctrl-btns {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 1px;
+}
+.hash-table {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+  max-height: 310px;
+  overflow-y: auto;
+}
+.hash-row {
+  display: grid;
+  grid-template-columns: 165px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--glass-inset);
+}
+.hash-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.hash-alg {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+.hash-mode-pill {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--cyan);
+  background: var(--cyan-soft);
+  border: 1px solid var(--cyan-border);
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.hash-bits {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--text-3);
+}
+.hash-digest {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--emerald);
+  word-break: break-all;
+  line-height: 1.35;
+  user-select: all;
+}
+.hash-row-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .dossier-actions {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1825,7 +2034,9 @@
   .labs-grid,
   .labs-split-bottom,
   .subnet-grid,
-  .ins-ban-form {
+  .ins-ban-form,
+  .pw-kpi-row,
+  .hash-row {
     grid-template-columns: 1fr;
   }
 }

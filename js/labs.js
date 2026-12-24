@@ -1,7 +1,9 @@
 /* ═══════════════════════════════════════════════════════════════
-   YA//OS 3.0 — Interactive Engineering Labs
+   YA//OS 3.0 — Interactive Engineering Labs (4 Client-Side Tools)
    1) Real Web Crypto AES-256-GCM Zero-Knowledge Vault Sandbox
-   2) Cisco CIDR / Subnet & VLSM Calculator (+ CLI export)
+   2) Strong CSPRNG Password & Passphrase Maker (Entropy + Batch)
+   3) HashLab — Text-to-Hash (Hashcat -m Format + Live Matcher)
+   4) Cisco CIDR / Subnet & VLSM Calculator (+ CLI export)
    ═══════════════════════════════════════════════════════════════ */
 
 function ipToInt(ip) {
@@ -139,7 +141,7 @@ export function calculateSubnet(cidrStr, splitCount = 4) {
   };
 }
 
-// ── Base64 Helpers ──
+// ── Shared Encoding & Helper Utilities ──
 function bytesToB64(bytes) {
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
@@ -151,6 +153,384 @@ function b64ToBytes(b64) {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+function bytesToHex(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function wordToHexLE(w) {
+  let s = '';
+  for (let i = 0; i < 4; i++) {
+    s += ((w >>> (i * 8)) & 0xff).toString(16).padStart(2, '0');
+  }
+  return s;
+}
+
+function rotl(x, n) {
+  return ((x << n) | (x >>> (32 - n))) >>> 0;
+}
+
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ── Pure-JS RFC 1321 MD5 (Hashcat -m 0) ──
+const MD5_S = [
+  7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+  5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+  4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+  6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+];
+const MD5_K = Array.from({ length: 64 }, (_, i) =>
+  Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0
+);
+
+export function md5Hex(str) {
+  const input = new TextEncoder().encode(String(str ?? ''));
+  const bitLen = input.length * 8;
+  const paddedLen = Math.ceil((input.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(input);
+  buf[input.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, bitLen >>> 0, true);
+  view.setUint32(paddedLen - 4, Math.floor(bitLen / 0x100000000) >>> 0, true);
+
+  let a0 = 0x67452301;
+  let b0 = 0xefcdab89;
+  let c0 = 0x98badcfe;
+  let d0 = 0x10325476;
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    const M = new Uint32Array(16);
+    for (let i = 0; i < 16; i++) M[i] = view.getUint32(offset + i * 4, true);
+
+    let A = a0;
+    let B = b0;
+    let C = c0;
+    let D = d0;
+
+    for (let i = 0; i < 64; i++) {
+      let F;
+      let g;
+      if (i < 16) {
+        F = (B & C) | ((~B) & D);
+        g = i;
+      } else if (i < 32) {
+        F = (D & B) | ((~D) & C);
+        g = (5 * i + 1) % 16;
+      } else if (i < 48) {
+        F = B ^ C ^ D;
+        g = (3 * i + 5) % 16;
+      } else {
+        F = C ^ (B | (~D));
+        g = (7 * i) % 16;
+      }
+      F = (F + A + MD5_K[i] + M[g]) >>> 0;
+      A = D;
+      D = C;
+      C = B;
+      B = (B + rotl(F, MD5_S[i])) >>> 0;
+    }
+
+    a0 = (a0 + A) >>> 0;
+    b0 = (b0 + B) >>> 0;
+    c0 = (c0 + C) >>> 0;
+    d0 = (d0 + D) >>> 0;
+  }
+
+  return wordToHexLE(a0) + wordToHexLE(b0) + wordToHexLE(c0) + wordToHexLE(d0);
+}
+
+// ── Pure-JS RFC 1320 MD4 over UTF-16LE (Windows NTLM / Hashcat -m 1000) ──
+export function ntlmHex(str) {
+  const s = String(str ?? '');
+  const input = new Uint8Array(s.length * 2);
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    input[i * 2] = code & 0xff;
+    input[i * 2 + 1] = (code >>> 8) & 0xff;
+  }
+
+  const bitLen = input.length * 8;
+  const paddedLen = Math.ceil((input.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(input);
+  buf[input.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, bitLen >>> 0, true);
+  view.setUint32(paddedLen - 4, Math.floor(bitLen / 0x100000000) >>> 0, true);
+
+  let a0 = 0x67452301;
+  let b0 = 0xefcdab89;
+  let c0 = 0x98badcfe;
+  let d0 = 0x10325476;
+
+  const r1s = [3, 7, 11, 19];
+  const r2s = [3, 5, 9, 13];
+  const r3idx = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15];
+  const r3s = [3, 9, 11, 15];
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    const X = new Uint32Array(16);
+    for (let i = 0; i < 16; i++) X[i] = view.getUint32(offset + i * 4, true);
+
+    let A = a0;
+    let B = b0;
+    let C = c0;
+    let D = d0;
+
+    // Round 1
+    for (let i = 0; i < 16; i++) {
+      const f = (B & C) | ((~B) & D);
+      const t = rotl((A + f + X[i]) >>> 0, r1s[i & 3]);
+      A = D; D = C; C = B; B = t;
+    }
+    // Round 2
+    for (let i = 0; i < 16; i++) {
+      const k = ((i & 3) * 4) + (i >>> 2);
+      const g = (B & C) | (B & D) | (C & D);
+      const t = rotl((A + g + X[k] + 0x5a827999) >>> 0, r2s[i & 3]);
+      A = D; D = C; C = B; B = t;
+    }
+    // Round 3
+    for (let i = 0; i < 16; i++) {
+      const h = B ^ C ^ D;
+      const t = rotl((A + h + X[r3idx[i]] + 0x6ed9eba1) >>> 0, r3s[i & 3]);
+      A = D; D = C; C = B; B = t;
+    }
+
+    a0 = (a0 + A) >>> 0;
+    b0 = (b0 + B) >>> 0;
+    c0 = (c0 + C) >>> 0;
+    d0 = (d0 + D) >>> 0;
+  }
+
+  return wordToHexLE(a0) + wordToHexLE(b0) + wordToHexLE(c0) + wordToHexLE(d0);
+}
+
+// ── CSPRNG Unbiased Random & Strong Password Maker ──
+const DICEWARE_WORDS = [
+  'cipher', 'kernel', 'packet', 'vector', 'shield', 'router', 'subnet', 'beacon',
+  'tunnel', 'socket', 'matrix', 'vortex', 'citadel', 'warden', 'bridge', 'switch',
+  'quorum', 'entropy', 'ledger', 'vertex', 'plasma', 'cobalt', 'quartz', 'obsidian',
+  'carbon', 'titan', 'nexus', 'prism', 'pulsar', 'falcon', 'onyx', 'zenith',
+  'anchor', 'bastion', 'castle', 'copper', 'crimson', 'dagger', 'delta', 'dragon',
+  'ember', 'enigma', 'griffin', 'fathom', 'forge', 'frost', 'galaxy', 'garlic',
+  'glacier', 'granite', 'harbor', 'hawk', 'helix', 'horizon', 'hunter', 'ignite',
+  'iron', 'island', 'ivory', 'jacket', 'jasper', 'jigsaw', 'jungle', 'keeper',
+  'kinetic', 'knight', 'kraken', 'lantern', 'laser', 'lazarus', 'legend', 'lumen',
+  'magnet', 'mantis', 'marble', 'merlin', 'meteor', 'mirror', 'monolith', 'nebula',
+  'needle', 'nickel', 'nomad', 'nova', 'nylon', 'oracle', 'orbit', 'osprey',
+  'oxygen', 'paladin', 'panther', 'paradox', 'patrol', 'pebble', 'phoenix', 'photon',
+  'pilot', 'pioneer', 'planet', 'portal', 'proton', 'python', 'quantum', 'radar',
+  'ranger', 'raptor', 'raven', 'reactor', 'relic', 'ridge', 'ripple', 'rocket',
+  'sabre', 'safari', 'saturn', 'scalar', 'scepter', 'sector', 'sensor', 'shadow',
+  'signal', 'silver', 'siren', 'solar', 'sparrow', 'spectre', 'sphinx', 'spire',
+].slice(0, 128);
+
+function randBelow(max) {
+  if (max <= 1) return 0;
+  const limit = Math.floor(0x100000000 / max) * max;
+  const arr = new Uint32Array(1);
+  let v;
+  do {
+    crypto.getRandomValues(arr);
+    v = arr[0];
+  } while (v >= limit);
+  return v % max;
+}
+
+function formatCrackTime(entropyBits) {
+  // Benchmark: 100 GH/s offline cracking rig (1e11 hashes/sec)
+  const avgSec = (2 ** Math.max(0, entropyBits - 1)) / 1e11;
+  if (avgSec < 0.001) return '< 1 ms';
+  if (avgSec < 1) return `${Math.round(avgSec * 1000)} ms`;
+  if (avgSec < 60) return `${avgSec.toFixed(1)} sec`;
+  const min = avgSec / 60;
+  if (min < 60) return `${min.toFixed(1)} min`;
+  const hrs = min / 60;
+  if (hrs < 24) return `${hrs.toFixed(1)} hrs`;
+  const days = hrs / 24;
+  if (days < 365) return `${days.toFixed(1)} days`;
+  const yrs = days / 365.25;
+  if (yrs < 1e3) return `${yrs.toFixed(1)} yrs`;
+  if (yrs < 1e6) return `${(yrs / 1e3).toFixed(1)}K yrs`;
+  if (yrs < 1e9) return `${(yrs / 1e6).toFixed(1)}M yrs`;
+  if (yrs < 1e12) return `${(yrs / 1e9).toFixed(1)}B yrs`;
+  if (yrs < 1e18) return `${(yrs / 1e12).toFixed(1)}T yrs`;
+  return '10¹⁸+ yrs';
+}
+
+function rateEntropy(bits) {
+  if (bits < 50) return { tier: 'WEAK', cls: 'crimson', pct: Math.max(12, Math.round((bits / 128) * 100)) };
+  if (bits < 75) return { tier: 'MODERATE', cls: 'amber', pct: Math.round((bits / 128) * 100) };
+  if (bits < 110) return { tier: 'STRONG', cls: 'cyan', pct: Math.min(95, Math.round((bits / 128) * 100)) };
+  return { tier: 'QUANTUM-HARD', cls: 'emerald', pct: 100 };
+}
+
+export function generateStrongPassword({
+  mode = 'random',
+  length = 24,
+  upper = true,
+  lower = true,
+  digits = true,
+  symbols = true,
+  noAmbiguous = false,
+  words = 5,
+  separator = '-',
+  titleCase = true,
+  includeNumber = true,
+} = {}) {
+  if (mode === 'phrase') {
+    const wc = Math.max(4, Math.min(8, Number(words) || 5));
+    const chosen = [];
+    for (let i = 0; i < wc; i++) {
+      let w = DICEWARE_WORDS[randBelow(DICEWARE_WORDS.length)];
+      if (titleCase) w = w.charAt(0).toUpperCase() + w.slice(1);
+      chosen.push(w);
+    }
+    const suffix = includeNumber ? String(randBelow(900) + 100) : '';
+    const sep = String(separator ?? '-').slice(0, 2);
+    const password = suffix ? `${chosen.join(sep)}${sep}${suffix}` : chosen.join(sep);
+    const entropy = Number((wc * Math.log2(DICEWARE_WORDS.length) + (includeNumber ? Math.log2(900) : 0)).toFixed(1));
+    const rating = rateEntropy(entropy);
+    return { password, entropy, crackTime: formatCrackTime(entropy), ...rating };
+  }
+
+  let pUpper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let pLower = 'abcdefghijklmnopqrstuvwxyz';
+  let pDigit = '0123456789';
+  const pSym = '!@#$%^&*()-_=+[]{}:;,.?';
+  if (noAmbiguous) {
+    pUpper = pUpper.replace(/[IO]/g, '');
+    pLower = pLower.replace(/[lo]/g, '');
+    pDigit = pDigit.replace(/[01]/g, '');
+  }
+
+  const pools = [];
+  if (upper) pools.push(pUpper);
+  if (lower) pools.push(pLower);
+  if (digits) pools.push(pDigit);
+  if (symbols) pools.push(pSym);
+  if (!pools.length) pools.push(pLower, pDigit);
+
+  const combined = pools.join('');
+  const len = Math.max(8, Math.min(64, Number(length) || 24));
+  const chars = [];
+
+  // Guarantee at least one character from each enabled pool
+  pools.forEach((pool) => {
+    if (chars.length < len) chars.push(pool[randBelow(pool.length)]);
+  });
+  while (chars.length < len) {
+    chars.push(combined[randBelow(combined.length)]);
+  }
+  // CSPRNG Fisher-Yates shuffle
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randBelow(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+
+  const password = chars.join('');
+  const entropy = Number((len * Math.log2(combined.length)).toFixed(1));
+  const rating = rateEntropy(entropy);
+  return { password, entropy, crackTime: formatCrackTime(entropy), ...rating };
+}
+
+// ── HashLab: Hashcat-Style Text-to-Hash Suite ──
+export async function computeHashSuite(text, saltKey = '') {
+  const input = String(text ?? '');
+  const saltStr = String(saltKey || 'ya-os-salt');
+  const enc = new TextEncoder();
+  const data = enc.encode(input);
+  const saltBytes = enc.encode(saltStr);
+
+  const md5 = md5Hex(input);
+  const ntlm = ntlmHex(input);
+
+  const subtle = globalThis.crypto?.subtle;
+  let sha1 = '(Web Crypto unavailable)';
+  let sha256 = '(Web Crypto unavailable)';
+  let sha384 = '(Web Crypto unavailable)';
+  let sha512 = '(Web Crypto unavailable)';
+  let hmacSha256 = '(Web Crypto unavailable)';
+  let pbkdf2 = '(Web Crypto unavailable)';
+
+  if (subtle) {
+    const [b1, b256, b384, b512] = await Promise.all([
+      subtle.digest('SHA-1', data),
+      subtle.digest('SHA-256', data),
+      subtle.digest('SHA-384', data),
+      subtle.digest('SHA-512', data),
+    ]);
+    sha1 = bytesToHex(new Uint8Array(b1));
+    sha256 = bytesToHex(new Uint8Array(b256));
+    sha384 = bytesToHex(new Uint8Array(b384));
+    sha512 = bytesToHex(new Uint8Array(b512));
+
+    const hmacKey = await subtle.importKey(
+      'raw',
+      enc.encode(String(saltKey || 'ya-os-key')),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+    const sig = await subtle.sign('HMAC', hmacKey, data);
+    hmacSha256 = bytesToHex(new Uint8Array(sig));
+
+    const pbkdfKey = await subtle.importKey('raw', data, 'PBKDF2', false, ['deriveBits']);
+    const derived = await subtle.deriveBits(
+      { name: 'PBKDF2', salt: saltBytes, iterations: 10000, hash: 'SHA-256' },
+      pbkdfKey,
+      256
+    );
+    pbkdf2 = `sha256:10000:${bytesToB64(saltBytes)}:${bytesToB64(new Uint8Array(derived))}`;
+  }
+
+  return [
+    { id: 'md5', name: 'MD5', mode: '0', bits: 128, hash: md5, cli: `hashcat -m 0 -a 0 hash.txt wordlist.txt` },
+    { id: 'ntlm', name: 'NTLM', mode: '1000', bits: 128, hash: ntlm, cli: `hashcat -m 1000 -a 0 ntlm.txt wordlist.txt` },
+    { id: 'sha1', name: 'SHA-1', mode: '100', bits: 160, hash: sha1, cli: `hashcat -m 100 -a 0 hash.txt wordlist.txt` },
+    { id: 'sha256', name: 'SHA-256', mode: '1400', bits: 256, hash: sha256, cli: `hashcat -m 1400 -a 0 hash.txt wordlist.txt` },
+    { id: 'sha384', name: 'SHA-384', mode: '10800', bits: 384, hash: sha384, cli: `hashcat -m 10800 -a 0 hash.txt wordlist.txt` },
+    { id: 'sha512', name: 'SHA-512', mode: '1700', bits: 512, hash: sha512, cli: `hashcat -m 1700 -a 0 hash.txt wordlist.txt` },
+    { id: 'hmac256', name: 'HMAC-SHA256', mode: '1450', bits: 256, hash: hmacSha256, cli: `hashcat -m 1450 -a 0 hmac.txt wordlist.txt` },
+    { id: 'pbkdf2', name: 'PBKDF2-SHA256', mode: '10900', bits: 256, hash: pbkdf2, cli: `hashcat -m 10900 -a 0 pbkdf2.txt wordlist.txt` },
+  ];
+}
+
+export function identifyHash(rawHash) {
+  const h = String(rawHash || '').trim();
+  if (!h) return [];
+  const matches = [];
+  if (/^[a-fA-F0-9]{32}$/.test(h)) {
+    matches.push({ name: 'MD5', mode: '0' }, { name: 'NTLM', mode: '1000' });
+  } else if (/^[a-fA-F0-9]{40}$/.test(h)) {
+    matches.push({ name: 'SHA-1', mode: '100' });
+  } else if (/^[a-fA-F0-9]{64}$/.test(h)) {
+    matches.push({ name: 'SHA-256', mode: '1400' }, { name: 'HMAC-SHA256', mode: '1450' });
+  } else if (/^[a-fA-F0-9]{96}$/.test(h)) {
+    matches.push({ name: 'SHA-384', mode: '10800' });
+  } else if (/^[a-fA-F0-9]{128}$/.test(h)) {
+    matches.push({ name: 'SHA-512', mode: '1700' });
+  } else if (/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(h)) {
+    matches.push({ name: 'bcrypt', mode: '3200' });
+  } else if (/^sha256:\d+:[^:]+:[^:]+$/i.test(h)) {
+    matches.push({ name: 'PBKDF2-SHA256', mode: '10900' });
+  }
+  return matches;
 }
 
 async function deriveAesKey(passphrase, saltBytes) {
@@ -171,14 +551,6 @@ async function deriveAesKey(passphrase, saltBytes) {
   );
 }
 
-function generateRandomKey() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*';
-  const rand = crypto.getRandomValues(new Uint8Array(24));
-  let out = '';
-  for (let i = 0; i < rand.length; i++) out += chars[rand[i] % chars.length];
-  return out;
-}
-
 const SUBNET_PRESETS = [
   { label: 'Core VLAN /26', cidr: '10.24.10.0/26' },
   { label: 'Branch /24', cidr: '192.168.40.0/24' },
@@ -192,14 +564,36 @@ export function mountLabsApp(container, ctx) {
   let lastCidr = '10.24.10.0/26';
   let lastBundle = null;
 
+  // Password Maker state
+  let pwState = {
+    mode: 'random',
+    length: 24,
+    upper: true,
+    lower: true,
+    digits: true,
+    symbols: true,
+    noAmbiguous: false,
+    words: 5,
+    separator: '-',
+    titleCase: true,
+    includeNumber: true,
+  };
+  let currentPw = '';
+
+  // HashLab state
+  let hashUpper = false;
+  let latestHashes = [];
+
   container.innerHTML = `
     <div class="labs-root">
       <div class="labs-tabs">
         <div class="labs-tab-group">
-          <button type="button" class="chip active" data-labs-tab="crypto">AES-256-GCM Crypto Sandbox</button>
-          <button type="button" class="chip" data-labs-tab="subnet">Cisco CIDR &amp; VLSM Calculator</button>
+          <button type="button" class="chip active" data-labs-tab="crypto">AES-256-GCM Vault</button>
+          <button type="button" class="chip" data-labs-tab="password">Password Maker</button>
+          <button type="button" class="chip" data-labs-tab="hash">HashLab (Hashcat)</button>
+          <button type="button" class="chip" data-labs-tab="subnet">CIDR &amp; VLSM</button>
         </div>
-        <span class="labs-badge">WEB CRYPTO API · ZERO SERVER</span>
+        <span class="labs-badge">100% CLIENT-SIDE · CSPRNG</span>
       </div>
 
       <!-- TAB 1: REAL AES-256-GCM CRYPTO SANDBOX -->
@@ -251,7 +645,121 @@ export function mountLabsApp(container, ctx) {
         </div>
       </section>
 
-      <!-- TAB 2: CISCO CIDR & VLSM CALCULATOR -->
+      <!-- TAB 2: STRONG PASSWORD MAKER -->
+      <section class="labs-pane" data-labs-pane="password">
+        <div class="labs-card">
+          <div class="labs-card-head">
+            <div class="segmented" role="group" aria-label="Password mode">
+              <button type="button" class="seg-btn active" data-pw-mode="random">RANDOM CSPRNG</button>
+              <button type="button" class="seg-btn" data-pw-mode="phrase">PASSPHRASE</button>
+            </div>
+            <div class="pw-presets">
+              <button type="button" class="chip" data-pw-preset="bank">Banking 20</button>
+              <button type="button" class="chip" data-pw-preset="vault">Vault 32</button>
+              <button type="button" class="chip" data-pw-preset="wpa">WPA3 63</button>
+              <button type="button" class="chip" data-pw-preset="phrase">5-Word Phrase</button>
+            </div>
+          </div>
+
+          <div class="pw-hero-box">
+            <code class="pw-output-text" id="labPwOutput">—</code>
+            <div class="pw-hero-actions">
+              <button type="button" class="action-btn primary" id="labPwCopyBtn">Copy</button>
+              <button type="button" class="action-btn" id="labPwRegenBtn">Regenerate</button>
+            </div>
+          </div>
+
+          <div class="pw-meter"><div class="pw-meter-fill" id="labPwMeterFill"></div></div>
+
+          <div class="pw-kpi-row">
+            <div class="soc-kpi"><div class="soc-kpi-lbl">ENTROPY</div><div class="soc-kpi-val cyan tabular" id="labPwEntropy">0 bits</div></div>
+            <div class="soc-kpi"><div class="soc-kpi-lbl">STRENGTH TIER</div><div class="soc-kpi-val emerald" id="labPwTier">—</div></div>
+            <div class="soc-kpi"><div class="soc-kpi-lbl">CRACK TIME @ 100 GH/S</div><div class="soc-kpi-val amber tabular" id="labPwCrack">—</div></div>
+          </div>
+
+          <div class="pw-controls-random" id="labPwRandomCtrls">
+            <label class="pw-slider-row">
+              <span>LENGTH: <b class="cyan tabular" id="labPwLenVal">24</b></span>
+              <input type="range" min="8" max="64" value="24" id="labPwLenSlider" />
+            </label>
+            <div class="pw-toggles">
+              <label class="pw-toggle-chip"><input type="checkbox" id="pwOptUpper" checked /><span>A–Z Uppercase</span></label>
+              <label class="pw-toggle-chip"><input type="checkbox" id="pwOptLower" checked /><span>a–z Lowercase</span></label>
+              <label class="pw-toggle-chip"><input type="checkbox" id="pwOptDigits" checked /><span>0–9 Digits</span></label>
+              <label class="pw-toggle-chip"><input type="checkbox" id="pwOptSymbols" checked /><span>!@#$ Symbols</span></label>
+              <label class="pw-toggle-chip"><input type="checkbox" id="pwOptNoAmb" /><span>No Ambiguous (0O1lI)</span></label>
+            </div>
+          </div>
+
+          <div class="pw-controls-phrase" id="labPwPhraseCtrls" style="display:none;">
+            <label class="pw-slider-row">
+              <span>WORDS: <b class="cyan tabular" id="labPwWordsVal">5</b></span>
+              <input type="range" min="4" max="8" value="5" id="labPwWordsSlider" />
+            </label>
+            <div class="pw-toggles">
+              <label class="pw-toggle-chip"><span>Separator</span>
+                <select id="pwOptSep" class="pw-sep-select">
+                  <option value="-">-</option>
+                  <option value=".">.</option>
+                  <option value="_">_</option>
+                  <option value="!">!</option>
+                </select>
+              </label>
+              <label class="pw-toggle-chip"><input type="checkbox" id="pwOptTitle" checked /><span>Title Case</span></label>
+              <label class="pw-toggle-chip"><input type="checkbox" id="pwOptNum" checked /><span>Add Number</span></label>
+            </div>
+          </div>
+
+          <div class="labs-btn-row">
+            <button type="button" class="chip cyan" id="labPwSendAes">Send to AES Vault →</button>
+            <button type="button" class="chip emerald" id="labPwSendHash">Send to HashLab →</button>
+          </div>
+        </div>
+
+        <div class="labs-card">
+          <div class="labs-card-head">
+            <span>BATCH GENERATED (5 STRONG CANDIDATES)</span>
+            <button type="button" class="chip" id="labPwBatchBtn">Refresh Batch</button>
+          </div>
+          <div class="pw-batch-list" id="labPwBatchList"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: HASHLAB // TEXT-TO-HASH (HASHCAT FORMAT) -->
+      <section class="labs-pane" data-labs-pane="hash">
+        <div class="labs-card">
+          <div class="hash-controls">
+            <div class="hash-field-wrap" style="flex:1.5;">
+              <label class="labs-field-lbl">PLAINTEXT INPUT</label>
+              <input type="text" class="field-input labs-mono" id="labHashInput" value="Yasin@KHI-CORE-01" placeholder="Enter text to hash..." autocomplete="off" />
+            </div>
+            <div class="hash-field-wrap" style="flex:1;">
+              <label class="labs-field-lbl">SALT / HMAC KEY</label>
+              <input type="text" class="field-input labs-mono" id="labHashSalt" value="khi-core-salt" placeholder="Optional salt or key..." autocomplete="off" />
+            </div>
+            <div class="hash-ctrl-btns">
+              <button type="button" class="chip" id="labHashCaseBtn">UPPERCASE</button>
+              <button type="button" class="chip cyan" id="labHashCopyAllBtn">Copy All</button>
+            </div>
+          </div>
+
+          <div class="hash-table" id="labHashTable"></div>
+        </div>
+
+        <div class="labs-card">
+          <div class="labs-card-head">
+            <span>HASH IDENTIFIER &amp; LIVE MATCHER</span>
+            <span class="ins-k">PASTE ANY HASH TO DETECT HASHCAT -M MODE</span>
+          </div>
+          <input type="text" class="field-input labs-mono" id="labHashVerifyInput" placeholder="Paste MD5, NTLM, SHA-1, SHA-256, SHA-384, SHA-512, bcrypt, or PBKDF2 hash..." autocomplete="off" />
+          <div class="crypto-status" id="labHashVerifyOut">
+            <span class="crypto-dot"></span>
+            <span>Enter or paste a hash above to identify its algorithm &amp; verify against current plaintext.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: CISCO CIDR & VLSM CALCULATOR -->
       <section class="labs-pane" data-labs-pane="subnet">
         <div class="labs-subnet-bar">
           <input type="text" class="field-input labs-mono" id="labCidrInput" value="${lastCidr}" placeholder="e.g. 10.24.10.0/26" />
@@ -270,17 +778,21 @@ export function mountLabsApp(container, ctx) {
     </div>
   `;
 
-  // Tabs
+  // Helper to switch tabs programmatically
+  const switchTab = (tabId) => {
+    activeTab = tabId;
+    container.querySelectorAll('[data-labs-tab]').forEach((b) => b.classList.toggle('active', b.dataset.labsTab === tabId));
+    container.querySelectorAll('[data-labs-pane]').forEach((p) => p.classList.toggle('active', p.dataset.labsPane === tabId));
+  };
+
   container.querySelectorAll('[data-labs-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      activeTab = btn.dataset.labsTab;
-      container.querySelectorAll('[data-labs-tab]').forEach((b) => b.classList.toggle('active', b === btn));
-      container.querySelectorAll('[data-labs-pane]').forEach((p) => p.classList.toggle('active', p.dataset.labsPane === activeTab));
+      switchTab(btn.dataset.labsTab);
       ctx.sound.playClick();
     });
   });
 
-  // Crypto Sandbox controls
+  // ── 1. Crypto Sandbox ──
   const passInput = container.querySelector('#labPassInput');
   const plainInput = container.querySelector('#labPlainInput');
   const cipherOut = container.querySelector('#labCipherOut');
@@ -298,9 +810,9 @@ export function mountLabsApp(container, ctx) {
   };
 
   container.querySelector('#labRandKeyBtn').addEventListener('click', () => {
-    passInput.value = generateRandomKey();
+    passInput.value = generateStrongPassword({ length: 24 }).password;
     ctx.sound.playClick();
-    ctx.toast('Generated 24-char cryptographically random key');
+    ctx.toast('Generated 24-char CSPRNG key');
   });
 
   container.querySelector('#labEncryptBtn').addEventListener('click', async () => {
@@ -407,7 +919,218 @@ export function mountLabsApp(container, ctx) {
     ctx.copyText(JSON.stringify(lastBundle, null, 2), 'Copied AES-256-GCM JSON bundle');
   });
 
-  // Subnet & VLSM Calculator
+  // ── 2. Strong Password Maker ──
+  const pwOutputEl = container.querySelector('#labPwOutput');
+  const pwMeterFill = container.querySelector('#labPwMeterFill');
+  const pwEntropyEl = container.querySelector('#labPwEntropy');
+  const pwTierEl = container.querySelector('#labPwTier');
+  const pwCrackEl = container.querySelector('#labPwCrack');
+  const pwRandomCtrls = container.querySelector('#labPwRandomCtrls');
+  const pwPhraseCtrls = container.querySelector('#labPwPhraseCtrls');
+  const pwLenSlider = container.querySelector('#labPwLenSlider');
+  const pwLenVal = container.querySelector('#labPwLenVal');
+  const pwWordsSlider = container.querySelector('#labPwWordsSlider');
+  const pwWordsVal = container.querySelector('#labPwWordsVal');
+  const pwBatchList = container.querySelector('#labPwBatchList');
+
+  const syncPwControls = () => {
+    const isPhrase = pwState.mode === 'phrase';
+    container.querySelectorAll('[data-pw-mode]').forEach((b) => b.classList.toggle('active', b.dataset.pwMode === pwState.mode));
+    pwRandomCtrls.style.display = isPhrase ? 'none' : '';
+    pwPhraseCtrls.style.display = isPhrase ? '' : 'none';
+    pwLenSlider.value = String(pwState.length);
+    pwLenVal.textContent = String(pwState.length);
+    pwWordsSlider.value = String(pwState.words);
+    pwWordsVal.textContent = String(pwState.words);
+  };
+
+  const renderPwBatch = () => {
+    const list = Array.from({ length: 5 }, () => generateStrongPassword(pwState));
+    pwBatchList.innerHTML = list.map((item, idx) => `
+      <div class="pw-batch-row">
+        <code class="pw-batch-code">${escapeHtml(item.password)}</code>
+        <span class="ins-v ${item.cls} tabular" style="font-size:9px;white-space:nowrap;">${item.entropy}b</span>
+        <button type="button" class="ins-inline-btn" data-batch-copy="${idx}">Copy</button>
+      </div>
+    `).join('');
+    pwBatchList.querySelectorAll('[data-batch-copy]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.batchCopy);
+        ctx.copyText(list[idx].password, 'Copied generated password');
+      });
+    });
+  };
+
+  const renderPassword = () => {
+    syncPwControls();
+    const res = generateStrongPassword(pwState);
+    currentPw = res.password;
+    pwOutputEl.textContent = res.password;
+    pwEntropyEl.textContent = `${res.entropy} bits`;
+    pwTierEl.textContent = res.tier;
+    pwTierEl.className = `soc-kpi-val ${res.cls}`;
+    pwCrackEl.textContent = res.crackTime;
+    pwMeterFill.style.width = `${res.pct}%`;
+    pwMeterFill.className = `pw-meter-fill ${res.cls}`;
+    renderPwBatch();
+  };
+
+  container.querySelectorAll('[data-pw-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      pwState.mode = btn.dataset.pwMode;
+      ctx.sound.playClick();
+      renderPassword();
+    });
+  });
+
+  container.querySelectorAll('[data-pw-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.pwPreset;
+      if (p === 'bank') {
+        Object.assign(pwState, { mode: 'random', length: 20, upper: true, lower: true, digits: true, symbols: true, noAmbiguous: true });
+      } else if (p === 'vault') {
+        Object.assign(pwState, { mode: 'random', length: 32, upper: true, lower: true, digits: true, symbols: true, noAmbiguous: false });
+      } else if (p === 'wpa') {
+        Object.assign(pwState, { mode: 'random', length: 63, upper: true, lower: true, digits: true, symbols: true, noAmbiguous: false });
+      } else if (p === 'phrase') {
+        Object.assign(pwState, { mode: 'phrase', words: 5, separator: '-', titleCase: true, includeNumber: true });
+      }
+      container.querySelector('#pwOptUpper').checked = pwState.upper;
+      container.querySelector('#pwOptLower').checked = pwState.lower;
+      container.querySelector('#pwOptDigits').checked = pwState.digits;
+      container.querySelector('#pwOptSymbols').checked = pwState.symbols;
+      container.querySelector('#pwOptNoAmb').checked = pwState.noAmbiguous;
+      container.querySelector('#pwOptSep').value = pwState.separator;
+      container.querySelector('#pwOptTitle').checked = pwState.titleCase;
+      container.querySelector('#pwOptNum').checked = pwState.includeNumber;
+      ctx.sound.playClick();
+      renderPassword();
+    });
+  });
+
+  pwLenSlider.addEventListener('input', () => {
+    pwState.length = Number(pwLenSlider.value);
+    renderPassword();
+  });
+  pwWordsSlider.addEventListener('input', () => {
+    pwState.words = Number(pwWordsSlider.value);
+    renderPassword();
+  });
+  container.querySelector('#pwOptUpper').addEventListener('change', (e) => { pwState.upper = e.target.checked; renderPassword(); });
+  container.querySelector('#pwOptLower').addEventListener('change', (e) => { pwState.lower = e.target.checked; renderPassword(); });
+  container.querySelector('#pwOptDigits').addEventListener('change', (e) => { pwState.digits = e.target.checked; renderPassword(); });
+  container.querySelector('#pwOptSymbols').addEventListener('change', (e) => { pwState.symbols = e.target.checked; renderPassword(); });
+  container.querySelector('#pwOptNoAmb').addEventListener('change', (e) => { pwState.noAmbiguous = e.target.checked; renderPassword(); });
+  container.querySelector('#pwOptSep').addEventListener('change', (e) => { pwState.separator = e.target.value; renderPassword(); });
+  container.querySelector('#pwOptTitle').addEventListener('change', (e) => { pwState.titleCase = e.target.checked; renderPassword(); });
+  container.querySelector('#pwOptNum').addEventListener('change', (e) => { pwState.includeNumber = e.target.checked; renderPassword(); });
+
+  container.querySelector('#labPwCopyBtn').addEventListener('click', () => {
+    ctx.copyText(currentPw, 'Copied strong password');
+  });
+  container.querySelector('#labPwRegenBtn').addEventListener('click', () => {
+    ctx.sound.playClick();
+    renderPassword();
+  });
+  container.querySelector('#labPwBatchBtn').addEventListener('click', () => {
+    ctx.sound.playClick();
+    renderPwBatch();
+  });
+  container.querySelector('#labPwSendAes').addEventListener('click', () => {
+    passInput.value = currentPw;
+    switchTab('crypto');
+    ctx.sound.playClick();
+    ctx.toast('Password loaded into AES-256-GCM Vault');
+  });
+  container.querySelector('#labPwSendHash').addEventListener('click', () => {
+    hashInput.value = currentPw;
+    switchTab('hash');
+    ctx.sound.playClick();
+    renderHashes();
+    ctx.toast('Password loaded into HashLab');
+  });
+
+  // ── 3. HashLab // Text-to-Hash (Hashcat Format) ──
+  const hashInput = container.querySelector('#labHashInput');
+  const hashSalt = container.querySelector('#labHashSalt');
+  const hashCaseBtn = container.querySelector('#labHashCaseBtn');
+  const hashTableEl = container.querySelector('#labHashTable');
+  const hashVerifyInput = container.querySelector('#labHashVerifyInput');
+  const hashVerifyOut = container.querySelector('#labHashVerifyOut');
+
+  const renderHashVerify = () => {
+    const raw = hashVerifyInput.value.trim();
+    if (!raw) {
+      hashVerifyOut.className = 'crypto-status';
+      hashVerifyOut.innerHTML = `<span class="crypto-dot"></span><span>Enter or paste a hash above to identify its algorithm &amp; verify against current plaintext.</span>`;
+      return;
+    }
+    const idMatches = identifyHash(raw);
+    const liveHit = latestHashes.find((h) => h.hash.toLowerCase() === raw.toLowerCase());
+    if (liveHit) {
+      hashVerifyOut.className = 'crypto-status ok';
+      hashVerifyOut.innerHTML = `<span class="crypto-dot"></span><span>MATCH FOUND — Exact ${liveHit.name} (Hashcat -m ${liveHit.mode}) match for current plaintext!</span>`;
+    } else if (idMatches.length) {
+      const desc = idMatches.map((m) => `${m.name} (-m ${m.mode})`).join(' / ');
+      hashVerifyOut.className = 'crypto-status warn';
+      hashVerifyOut.innerHTML = `<span class="crypto-dot"></span><span>Identified format: ${desc} — does NOT match current plaintext.</span>`;
+    } else {
+      hashVerifyOut.className = 'crypto-status fail';
+      hashVerifyOut.innerHTML = `<span class="crypto-dot"></span><span>Unrecognized hash format (expected MD5/NTLM/SHA-1/SHA-256/SHA-384/SHA-512/bcrypt/PBKDF2).</span>`;
+    }
+  };
+
+  const renderHashes = async () => {
+    const list = await computeHashSuite(hashInput.value, hashSalt.value);
+    latestHashes = list;
+    const fmt = (h) => (hashUpper ? h.toUpperCase() : h);
+    hashTableEl.innerHTML = list.map((row, idx) => `
+      <div class="hash-row">
+        <div class="hash-meta">
+          <span class="hash-alg">${row.name}</span>
+          <span class="hash-mode-pill">-m ${row.mode}</span>
+          <span class="hash-bits">${row.bits}b</span>
+        </div>
+        <code class="hash-digest">${escapeHtml(fmt(row.hash))}</code>
+        <div class="hash-row-actions">
+          <button type="button" class="ins-inline-btn" data-hash-copy="${idx}">Copy</button>
+          <button type="button" class="ins-inline-btn" data-hash-cli="${idx}" title="Copy Hashcat CLI example">CLI</button>
+        </div>
+      </div>
+    `).join('');
+
+    hashTableEl.querySelectorAll('[data-hash-copy]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const row = list[Number(btn.dataset.hashCopy)];
+        ctx.copyText(fmt(row.hash), `Copied ${row.name} (-m ${row.mode}) hash`);
+      });
+    });
+    hashTableEl.querySelectorAll('[data-hash-cli]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const row = list[Number(btn.dataset.hashCli)];
+        ctx.copyText(row.cli, `Copied Hashcat command for -m ${row.mode}`);
+      });
+    });
+
+    renderHashVerify();
+  };
+
+  hashInput.addEventListener('input', renderHashes);
+  hashSalt.addEventListener('input', renderHashes);
+  hashVerifyInput.addEventListener('input', renderHashVerify);
+  hashCaseBtn.addEventListener('click', () => {
+    hashUpper = !hashUpper;
+    hashCaseBtn.classList.toggle('active', hashUpper);
+    ctx.sound.playClick();
+    renderHashes();
+  });
+  container.querySelector('#labHashCopyAllBtn').addEventListener('click', () => {
+    const fmt = (h) => (hashUpper ? h.toUpperCase() : h);
+    const dump = latestHashes.map((r) => `${r.name} (-m ${r.mode}): ${fmt(r.hash)}`).join('\n');
+    ctx.copyText(dump, 'Copied all 8 Hashcat digests');
+  });
+
+  // ── 4. Subnet & VLSM Calculator ──
   const cidrInput = container.querySelector('#labCidrInput');
   const subnetBody = container.querySelector('#labSubnetBody');
 
@@ -498,5 +1221,7 @@ export function mountLabsApp(container, ctx) {
     });
   });
 
+  renderPassword();
+  renderHashes();
   renderSubnet();
 }

@@ -4,7 +4,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 import { PROFILE, CURL_TEXT, EXPERIENCE, SKILL_GROUPS, PROJECTS } from './data.js';
-import { calculateSubnet } from './labs.js';
+import { calculateSubnet, generateStrongPassword, computeHashSuite } from './labs.js';
 
 export const ICONS = {
   dossier: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`,
@@ -381,7 +381,7 @@ export function mountCareerApp(container, ctx) {
 }
 
 /* ── 4. INTERACTIVE TERMINAL (ya-shell) ── */
-const QUICK_CMDS = ['whoami', 'subnet 10.24.10.0/26', 'ping khi-core-01', 'netstat', 'show access-lists', 'test dos', 'cv', 'help'];
+const QUICK_CMDS = ['whoami', 'pwgen 24', 'hash abc', 'subnet 10.24.10.0/26', 'ping khi-core-01', 'netstat', 'cv', 'help'];
 
 export function mountTerminalApp(container, ctx) {
   container.innerHTML = `
@@ -441,6 +441,8 @@ export function mountTerminalApp(container, ctx) {
       print('  projects               List all 15 shipped systems');
       print('  open <app>             Launch app (dossier|sentinel|projects|career|labs|comms)');
       print('  subnet <cidr>          Calculate Cisco mask, wildcard & usable host range');
+      print('  pwgen [len]            Generate strong CSPRNG password (8-64) + entropy');
+      print('  hash <text>            Compute MD5/NTLM/SHA-1/SHA-256/SHA-512 (Hashcat -m)');
       print('  cv | resume            Export print-ready PDF Resume / CV');
       print('  ping khi-core-01       Real HTTP ping probe with measured RTT');
       print('  netstat                Live TCP socket & sensor counts');
@@ -518,6 +520,29 @@ export function mountTerminalApp(container, ctx) {
         print(`Subnet Mask    : ${res.subnetMask}   Cisco Wildcard: ${res.wildcardMask}`, 'emerald');
         print(`Usable Range   : ${res.firstUsable} – ${res.lastUsable} (${res.usableHosts.toLocaleString()} hosts)`, 'amber');
       }
+      return;
+    }
+
+    if (base === 'pwgen') {
+      const len = Number(parts[1]) || 24;
+      const res = generateStrongPassword({ length: len });
+      print(`Password (${res.password.length} chars): ${res.password}`, 'emerald');
+      print(`Entropy: ${res.entropy} bits [${res.tier}] · Crack @ 100 GH/s: ${res.crackTime}`, 'cyan');
+      return;
+    }
+
+    if (base === 'hash') {
+      const text = cmdLine.slice(4).trim();
+      if (!text) {
+        print('Usage: hash <text>', 'crimson');
+        return;
+      }
+      print(`Computing Hashcat digests for "${text}"...`, 'muted');
+      computeHashSuite(text).then((list) => {
+        list.filter((x) => ['md5', 'ntlm', 'sha1', 'sha256', 'sha512'].includes(x.id)).forEach((r) => {
+          print(`${r.name.padEnd(7, ' ')} (-m ${r.mode.padEnd(4, ' ')}): ${r.hash}`, r.id === 'sha256' ? 'emerald' : 'cyan');
+        });
+      });
       return;
     }
 
