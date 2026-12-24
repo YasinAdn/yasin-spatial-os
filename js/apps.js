@@ -69,7 +69,7 @@ export function mountDossierApp(container, ctx) {
     <div class="dossier-stack">
       <div class="dossier-hero">
         <div class="portrait-card">
-          <img src="${PROFILE.portrait}" alt="${PROFILE.name}" />
+          <img src="${PROFILE.portrait}" alt="${PROFILE.name}" fetchpriority="high" decoding="async" />
           <span class="portrait-corner pc-tl"></span>
           <span class="portrait-corner pc-tr"></span>
           <span class="portrait-corner pc-bl"></span>
@@ -225,7 +225,7 @@ export function mountProjectsApp(container, ctx) {
     inspectorEl.innerHTML = `
       <div class="pi-media">
         ${p.image
-          ? `<img src="${p.image}" alt="${p.title}" />`
+          ? `<img src="${p.image}" alt="${p.title}" decoding="async" />`
           : renderProceduralPreview(p)}
       </div>
       <div class="pi-body">
@@ -271,7 +271,7 @@ export function mountProjectsApp(container, ctx) {
       card.className = `proj-card ${p.id === selectedId ? 'selected' : ''}`;
       card.innerHTML = `
         <div class="proj-thumb">
-          ${p.image ? `<img src="${p.image}" alt="${p.title}" loading="lazy" />` : renderProceduralPreview(p)}
+          ${p.image ? `<img src="${p.image}" alt="${p.title}" loading="lazy" decoding="async" />` : renderProceduralPreview(p)}
           <span class="proj-thumb-idx">${p.index}</span>
           ${p.overlayTag ? `<span class="proj-thumb-overlay">${p.overlayTag}</span>` : ''}
         </div>
@@ -409,7 +409,8 @@ export function mountTerminalApp(container, ctx) {
       <div class="term-output" id="termOut"></div>
       <form class="term-input-row" id="termForm">
         <span class="term-prompt">yasin@ya-os:~$</span>
-        <input type="text" class="term-input" id="termInput" placeholder="type a command (try: help)" autocomplete="off" spellcheck="false" />
+        <input type="text" class="term-input" id="termInput" placeholder="type a command (try: help)" autocomplete="off" spellcheck="false" enterkeyhint="send" autocapitalize="none" autocorrect="off" />
+        <button type="submit" class="term-send-btn" aria-label="Run command">↵</button>
       </form>
     </div>
   `;
@@ -889,7 +890,7 @@ export function mountCommsApp(container, ctx) {
           <input type="text" class="field-input" id="dispTopic" placeholder="Topic (e.g. Cisco Audit)" required />
         </div>
         <textarea class="field-textarea" id="dispMsg" placeholder="Brief message or project scope..." required></textarea>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <div class="dispatch-actions">
           <button type="submit" class="action-btn primary" id="dispNeonBtn">Send Direct (Neon DB)</button>
           <button type="button" class="action-btn" id="dispEmailBtn">Open Email Client</button>
           <button type="button" class="action-btn" id="dispWhatsApp">Open in WhatsApp ↗</button>

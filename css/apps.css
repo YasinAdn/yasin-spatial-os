@@ -2142,6 +2142,7 @@
 }
 .term-input {
   flex: 1;
+  min-width: 0;
   background: none;
   border: none;
   outline: none;
@@ -2149,6 +2150,32 @@
   font-family: var(--font-mono);
   font-size: 12px;
   caret-color: #38e8ff;
+}
+.term-send-btn {
+  width: 32px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(56, 232, 255, 0.36);
+  background: rgba(56, 232, 255, 0.14);
+  color: #38e8ff;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+.term-send-btn:active {
+  transform: scale(0.94);
+  background: rgba(56, 232, 255, 0.28);
+}
+.dispatch-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -2561,7 +2588,10 @@
 /* ── App Responsive Grids (matches MOBILE_BP = 900px in wm.js) ── */
 .proj-filters::-webkit-scrollbar,
 .labs-tab-group::-webkit-scrollbar,
-.sh-preset-row::-webkit-scrollbar {
+.sh-preset-row::-webkit-scrollbar,
+.term-chips::-webkit-scrollbar,
+.career-tabs::-webkit-scrollbar,
+.soc-ins-tabs::-webkit-scrollbar {
   display: none;
 }
 
@@ -2579,7 +2609,23 @@
     grid-template-columns: repeat(2, 1fr);
   }
   .action-btn {
-    min-height: 38px;
+    min-height: 42px;
+  }
+  .curl-bar {
+    gap: 6px;
+  }
+  .curl-code {
+    min-width: 0;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+  .curl-code::-webkit-scrollbar {
+    display: none;
+  }
+  .curl-copy {
+    flex-shrink: 0;
+    min-height: 28px;
   }
 
   /* Projects — fix collapsed flex-split cards with clean Hero-on-Top + 2-col Grid */
@@ -2691,9 +2737,25 @@
     gap: 6px;
   }
   .probe-btn {
-    min-height: 30px;
-    padding: 4px 10px;
-    font-size: 10px;
+    min-height: 34px;
+    padding: 5px 11px;
+    font-size: 10.5px;
+  }
+  .soc-map-hud {
+    font-size: 8px;
+    padding: 2px 5px;
+  }
+  .soc-ins-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .soc-ins-tab {
+    flex-shrink: 0;
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 9px;
   }
   .soc-telemetry-row,
   .soc-lower-grid {
@@ -2761,6 +2823,44 @@
     flex-wrap: wrap;
     gap: 5px;
   }
+  .career-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .career-tabs .chip {
+    flex-shrink: 0;
+    padding: 6px 11px;
+    font-size: 11px;
+  }
+  .term-chips {
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 10px;
+  }
+  .term-chip {
+    padding: 6px 11px;
+    font-size: 11px;
+  }
+  .term-prompt,
+  .term-line {
+    font-size: 11px;
+  }
+  .term-input-row {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .dispatch-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  #dispNeonBtn {
+    grid-column: 1 / -1;
+    min-height: 42px;
+  }
 
   /* Prevent iOS Safari auto-zoom on focused form fields */
   .field-input,
@@ -2768,6 +2868,12 @@
   .proj-search input,
   .term-input {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .soc-map-hud.hud-bl {
+    display: none;
   }
 }
 

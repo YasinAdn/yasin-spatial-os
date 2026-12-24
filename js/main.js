@@ -265,6 +265,50 @@ function reportDomTamper(detail) {
 // 1. Initialize 3D Core-X1 hardware & Fresnel defense shield
 const scene3d = new SpatialScene(canvasEl);
 
+const haptic = (ms = 8) => {
+  try { if (wm.isMobile()) navigator.vibrate?.(ms); } catch {}
+};
+
+let lastSocStatus = null;
+function renderDefensePill(status) {
+  if (!status) return;
+  lastSocStatus = status;
+  const { online, mode, surge, attacks, blocked, bps } = status;
+  const isMob = wm.isMobile();
+  defensePill.classList.remove('mode-ids', 'mode-zerotrust', 'is-surge');
+  if (!online) {
+    defensePill.classList.add('mode-ids');
+    defenseText.textContent = isMob ? 'OFFLINE' : 'SENSOR OFFLINE';
+    defenseRate.textContent = 'STATIC MODE';
+    wm.setBadge('sentinel', 'OFFLINE');
+  } else if (surge) {
+    defensePill.classList.add('is-surge');
+    defenseText.textContent = isMob ? 'ALERT: FLOOD' : 'ALERT: REAL FLOOD';
+    defenseRate.textContent = `${bps} DROP/S`;
+    wm.setBadge('sentinel', 'REAL FLOOD');
+  } else if (mode === 'ids') {
+    defensePill.classList.add('mode-ids');
+    defenseText.textContent = isMob
+      ? (attacks > 0 ? `IDS: ${attacks} EVT` : 'IDS: QUIET')
+      : (attacks > 0 ? `IDS: ${attacks} LOGGED` : 'IDS: STANDBY');
+    defenseRate.textContent = `${attacks} EVT`;
+    wm.setBadge('sentinel', 'IDS LOG');
+  } else if (mode === 'zerotrust') {
+    defensePill.classList.add('mode-zerotrust');
+    defenseText.textContent = isMob
+      ? (blocked > 0 ? `ZT: ${blocked} DROP` : 'ZT: QUIET')
+      : (attacks > 0 ? `ZERO-TRUST: ${blocked} DROPPED` : 'ZERO-TRUST: QUIET');
+    defenseRate.textContent = `${blocked} DROP`;
+    wm.setBadge('sentinel', 'ZERO-TRUST');
+  } else {
+    defenseText.textContent = isMob
+      ? (attacks > 0 ? `SOC: ${attacks} HIT` : 'SOC: READY')
+      : (attacks > 0 ? `DEFENSE: ${attacks} DETECTED` : 'STANDBY: 0 THREATS');
+    defenseRate.textContent = `${blocked} BLOCKED`;
+    wm.setBadge('sentinel', 'LIVE IPS');
+  }
+}
+
 // 2. Initialize tactile Window Manager
 const wm = new WindowManager({
   workspaceEl,
@@ -275,7 +319,7 @@ const wm = new WindowManager({
   onFocusChange: (id) => {
     const app = APPS_MANIFEST.find((a) => a.id === id);
     mbActiveApp.textContent = app ? app.shortLabel.toUpperCase() : 'DESKTOP';
-    if (id === 'terminal') terminalApi?.focusInput();
+    if (id === 'terminal' && !wm.isMobile()) terminalApi?.focusInput();
   },
   onInteractChange: (active) => scene3d.setInteracting(active),
   onEmptyDoubleClick: () => toggleShowcase(),
@@ -304,6 +348,7 @@ function setTheme(theme, silent = false) {
   document.documentElement.setAttribute('data-theme', currentTheme);
   // Ensure clean immediate custom-property repaint across backdrop-filter layers
   document.body.setAttribute('data-theme', currentTheme);
+  document.getElementById('metaThemeColor')?.setAttribute('content', currentTheme === 'studio' ? '#e6ecf4' : '#04070e');
   void document.documentElement.offsetHeight;
   scene3d.setTheme(currentTheme);
   telemetry?.setTheme(currentTheme);
@@ -351,34 +396,7 @@ telemetry = new TelemetryEngine({
   scene3d,
   sound,
   toast: showToast,
-  onStatusUpdate: ({ online, mode, surge, attacks, blocked, bps }) => {
-    defensePill.classList.remove('mode-ids', 'mode-zerotrust', 'is-surge');
-    if (!online) {
-      defensePill.classList.add('mode-ids');
-      defenseText.textContent = 'SENSOR OFFLINE';
-      defenseRate.textContent = 'STATIC MODE';
-      wm.setBadge('sentinel', 'OFFLINE');
-    } else if (surge) {
-      defensePill.classList.add('is-surge');
-      defenseText.textContent = 'ALERT: REAL FLOOD';
-      defenseRate.textContent = `${bps} DROP/S`;
-      wm.setBadge('sentinel', 'REAL FLOOD');
-    } else if (mode === 'ids') {
-      defensePill.classList.add('mode-ids');
-      defenseText.textContent = attacks > 0 ? `IDS: ${attacks} LOGGED` : 'IDS: STANDBY';
-      defenseRate.textContent = `${attacks} EVT`;
-      wm.setBadge('sentinel', 'IDS LOG');
-    } else if (mode === 'zerotrust') {
-      defensePill.classList.add('mode-zerotrust');
-      defenseText.textContent = attacks > 0 ? `ZERO-TRUST: ${blocked} DROPPED` : 'ZERO-TRUST: QUIET';
-      defenseRate.textContent = `${blocked} DROP`;
-      wm.setBadge('sentinel', 'ZERO-TRUST');
-    } else {
-      defenseText.textContent = attacks > 0 ? `DEFENSE: ${attacks} DETECTED` : 'STANDBY: 0 THREATS';
-      defenseRate.textContent = `${blocked} BLOCKED`;
-      wm.setBadge('sentinel', 'LIVE IPS');
-    }
-  },
+  onStatusUpdate: (status) => renderDefensePill(status),
 });
 projectsApi = mountProjectsApp(wm.getBody('projects'), appCtx);
 mountCareerApp(wm.getBody('career'), appCtx);
@@ -418,10 +436,12 @@ function buildDock() {
     btn.setAttribute('aria-label', app.shortLabel);
     btn.innerHTML = `
       ${ICONS[app.icon]}
+      <span class="dock-label">${app.mobileLabel || app.shortLabel}</span>
       <span class="dock-tooltip">${app.shortLabel} (Alt+${idx + 1})</span>
       <span class="dock-led"></span>
     `;
     btn.addEventListener('click', (e) => {
+      haptic(8);
       btn.classList.remove('is-launching');
       void btn.offsetWidth;
       btn.classList.add('is-launching');
@@ -478,7 +498,10 @@ function measureDockCenters() {
   dockTargetLifts = dockItems.map(() => 0);
 }
 measureDockCenters();
-window.addEventListener('resize', measureDockCenters);
+window.addEventListener('resize', () => {
+  measureDockCenters();
+  renderDefensePill(lastSocStatus);
+});
 
 function stepDockMagnify() {
   let moving = false;
@@ -956,6 +979,10 @@ tileBtn.addEventListener('click', () => {
 });
 
 inspectBtn.addEventListener('click', () => toggleShowcase());
+document.getElementById('btnShowcaseExit')?.addEventListener('click', () => {
+  haptic(10);
+  toggleShowcase(false);
+});
 cmdBtn.addEventListener('click', () => palette.open());
 
 // 9. Live Karachi Clock (PKT)

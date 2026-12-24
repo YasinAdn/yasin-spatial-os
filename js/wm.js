@@ -100,6 +100,35 @@ export class WindowManager {
       });
       tb.addEventListener('pointerdown', (e) => this._startDrag(e, app.id));
 
+      // Mobile titlebar swipe left/right to switch adjacent sheets
+      let swipeX = 0;
+      let swipeY = 0;
+      let swipeActive = false;
+      tb.addEventListener('touchstart', (e) => {
+        if (!this.isMobile() || e.touches.length !== 1 || e.target.closest('button, a, input, select')) {
+          swipeActive = false;
+          return;
+        }
+        swipeX = e.touches[0].clientX;
+        swipeY = e.touches[0].clientY;
+        swipeActive = true;
+      }, { passive: true });
+      tb.addEventListener('touchend', (e) => {
+        if (!swipeActive || !this.isMobile() || !e.changedTouches.length) return;
+        swipeActive = false;
+        const dx = e.changedTouches[0].clientX - swipeX;
+        const dy = e.changedTouches[0].clientY - swipeY;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          const curIdx = this.manifest.findIndex((m) => m.id === this.activeMobileApp);
+          if (curIdx < 0) return;
+          const nextIdx = dx < 0
+            ? (curIdx + 1) % this.manifest.length
+            : (curIdx - 1 + this.manifest.length) % this.manifest.length;
+          try { navigator.vibrate?.(8); } catch {}
+          this.open(this.manifest[nextIdx].id);
+        }
+      }, { passive: true });
+
       el.querySelectorAll('[data-resize]').forEach((handle) => {
         handle.addEventListener('pointerdown', (e) => this._startResize(e, app.id, handle.dataset.resize));
       });
@@ -519,13 +548,24 @@ export class WindowManager {
     if (!win) return;
 
     if (this.isMobile()) {
+      const prevId = this.activeMobileApp;
+      const prevIdx = this.manifest.findIndex((m) => m.id === prevId);
+      const nextIdx = this.manifest.findIndex((m) => m.id === id);
       this.activeMobileApp = id;
       this.windows.forEach((w, wid) => {
         const show = wid === id;
         w.open = show;
         w.el.classList.toggle('is-hidden', !show);
+        w.el.classList.remove('mobile-enter-left', 'mobile-enter-right');
       });
       if (win.bodyEl) win.bodyEl.scrollTop = 0;
+      if (prevId !== id) {
+        const animCls = nextIdx >= prevIdx ? 'mobile-enter-right' : 'mobile-enter-left';
+        void win.el.offsetWidth;
+        win.el.classList.add(animCls);
+        clearTimeout(win._enterTimer);
+        win._enterTimer = setTimeout(() => win.el.classList.remove('mobile-enter-left', 'mobile-enter-right'), 210);
+      }
       this.focus(id, true);
       this.sound.playWindowOpen();
       this._emitState();

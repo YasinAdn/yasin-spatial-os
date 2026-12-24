@@ -131,6 +131,7 @@ export class SpatialScene {
     this.arcPool = [];
     this.interacting = false;
     this._frameIdx = 0;
+    this._mobileDirtyFrames = 3;
     // Reusable scratch objects (zero per-frame GC allocations)
     this._tmpCol = new THREE.Color();
     this._tmpCyan = new THREE.Color(0x38e8ff);
@@ -169,7 +170,7 @@ export class SpatialScene {
     this.scene.fog = new THREE.FogExp2(0x04070e, 0.042);
 
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
-    this.camera.position.copy(CAMERA_PRESETS.overview.pos);
+    this.camera.position.copy(this._scaledPresetPos(CAMERA_PRESETS.overview.pos));
 
     // Neutral studio IBL reflections
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -186,7 +187,7 @@ export class SpatialScene {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
     this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 13;
+    this.controls.maxDistance = 20;
     this.controls.enablePan = false;
     this.controls.addEventListener('start', () => {
       this.cameraLerp = null;
@@ -390,7 +391,8 @@ export class SpatialScene {
   }
 
   _buildShield() {
-    const shieldGeo = new THREE.SphereGeometry(2.68, 36, 24);
+    const isMob = window.innerWidth <= 900;
+    const shieldGeo = new THREE.SphereGeometry(2.68, isMob ? 24 : 36, isMob ? 18 : 24);
     this.shieldMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -576,6 +578,7 @@ export class SpatialScene {
   setStageView(view) {
     this.stageView = view === 'topology' ? 'topology' : 'core';
     if (!this.available) return;
+    this._markMobileDirty(3);
     const isTopo = this.stageView === 'topology';
     this.coreGroup.visible = !isTopo;
     this.topologyGroup.visible = isTopo;
@@ -591,12 +594,14 @@ export class SpatialScene {
   setFailover(active) {
     this.failoverActive = Boolean(active);
     this._syncTopologyVisuals();
+    this._markMobileDirty(3);
   }
 
   selectTopologyNode(id, emit = true) {
     const entry = this.topoNodeMap.get(id);
     if (!entry) return;
     this.selectedTopoId = id;
+    this._markMobileDirty(3);
     if (this.topoSelectRing) {
       this.topoSelectRing.position.set(entry.node.pos[0], entry.node.pos[1] - 0.3, entry.node.pos[2]);
     }
@@ -627,7 +632,7 @@ export class SpatialScene {
   }
 
   _buildParticles() {
-    const count = 190;
+    const count = window.innerWidth <= 900 ? 90 : 190;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const r = 3.8 + Math.random() * 8.5;
@@ -768,11 +773,26 @@ export class SpatialScene {
     slot.line.visible = true;
     slot.head.visible = true;
     this.activeArcs.push(slot);
+    this._markMobileDirty(30);
+  }
+
+  _markMobileDirty(frames = 3) {
+    this._mobileDirtyFrames = Math.max(this._mobileDirtyFrames, frames);
+  }
+
+  _scaledPresetPos(vec) {
+    const out = vec.clone();
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    if (aspect < 0.78) {
+      out.z *= Math.min(1.85, 0.88 / Math.max(0.45, aspect));
+    }
+    return out;
   }
 
   setTheme(theme) {
     this.theme = theme;
     if (!this.available) return;
+    this._markMobileDirty(3);
     if (theme === 'studio') {
       this.scene.fog.color.setHex(0xe6ecf4);
       this.scene.fog.density = 0.025;
@@ -817,12 +837,14 @@ export class SpatialScene {
   setDefenseMode(mode) {
     this.defenseMode = mode;
     if (!this.available) return;
+    this._markMobileDirty(3);
     this._syncPaletteColors();
     this._syncTopologyVisuals();
   }
 
   setSurge(active) {
     this.targetSurge = active ? 1 : 0;
+    this._markMobileDirty(12);
   }
 
   setInteracting(active) {
@@ -844,6 +866,7 @@ export class SpatialScene {
   setShowcaseMode(enabled) {
     this.showcaseMode = enabled;
     if (!this.available) return;
+    this._markMobileDirty(3);
     this.controls.enabled = enabled;
     if (enabled) {
       this.setPreset(this.stageView === 'topology' ? 'topology' : 'overview');
@@ -852,7 +875,7 @@ export class SpatialScene {
       if (this.coreGroup) this.coreGroup.visible = true;
       if (this.topologyGroup) this.topologyGroup.visible = false;
       this.cameraLerp = {
-        pos: CAMERA_PRESETS.overview.pos.clone(),
+        pos: this._scaledPresetPos(CAMERA_PRESETS.overview.pos),
         target: CAMERA_PRESETS.overview.target.clone(),
       };
     }
@@ -860,9 +883,10 @@ export class SpatialScene {
 
   setPreset(name) {
     if (!this.available) return;
+    this._markMobileDirty(3);
     const preset = CAMERA_PRESETS[name] || CAMERA_PRESETS.overview;
     this.cameraLerp = {
-      pos: preset.pos.clone(),
+      pos: this._scaledPresetPos(preset.pos),
       target: preset.target.clone(),
     };
   }
@@ -880,13 +904,27 @@ export class SpatialScene {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(w <= 900 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(w, h);
+    this._markMobileDirty(3);
   }
 
   _tick() {
     if (this.disposed || document.hidden) return;
     this._frameIdx++;
-    // Throttle ambient WebGL on mobile while sheets are open for locked 60-120fps scrolling
-    if (window.innerWidth <= 900 && !this.showcaseMode && (this._frameIdx % 3) !== 0) return;
+    // Smart idle-pause on mobile while browsing sheets for zero background GPU draw
+    if (window.innerWidth <= 900 && !this.showcaseMode) {
+      const hasActivity =
+        this.activeArcs.length > 0 ||
+        this.sparksActive > 0 ||
+        this.impactStrength > 0.01 ||
+        this.surgeLevel > 0.02 ||
+        this._mobileDirtyFrames > 0;
+      if (!hasActivity) return;
+      if (this._mobileDirtyFrames > 0) {
+        this._mobileDirtyFrames--;
+      } else if ((this._frameIdx & 1) === 1) {
+        return;
+      }
+    }
     // Yield GPU headroom during active window drag/resize
     if (this.interacting && (this._frameIdx & 1) === 1) return;
 
