@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    { "source": "/.env", "destination": "/api/probe?honeypot=.env" },
+    { "source": "/.git/:path*", "destination": "/api/probe?honeypot=.git/:path*" },
+    { "source": "/wp-login.php", "destination": "/api/probe?honeypot=wp-login.php" },
+    { "source": "/wp-admin", "destination": "/api/probe?honeypot=wp-admin" },
+    { "source": "/wp-admin/:path*", "destination": "/api/probe?honeypot=wp-admin/:path*" },
+    { "source": "/phpmyadmin", "destination": "/api/probe?honeypot=phpmyadmin" },
+    { "source": "/phpmyadmin/:path*", "destination": "/api/probe?honeypot=phpmyadmin/:path*" },
+    { "source": "/admin.php", "destination": "/api/probe?honeypot=admin.php" },
+    { "source": "/xmlrpc.php", "destination": "/api/probe?honeypot=xmlrpc.php" },
+    { "source": "/etc/passwd", "destination": "/api/probe?honeypot=etc/passwd" },
+    { "source": "/actuator", "destination": "/api/probe?honeypot=actuator" },
+    { "source": "/actuator/:path*", "destination": "/api/probe?honeypot=actuator/:path*" }
+  ]
+}

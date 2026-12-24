@@ -1,0 +1,145 @@
+/* ═══════════════════════════════════════════════════════════════
+   YA//OS 3.0 — Design Tokens & Dual Atmosphere Variables
+   Obsidian Spatial Glass (default) · Titanium Studio Light
+   ═══════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --r-window: 16px;
+  --r-card: 11px;
+  --r-sm: 8px;
+  --r-xs: 6px;
+  --r-pill: 999px;
+
+  --z-canvas: 0;
+  --z-vignette: 1;
+  --z-workspace: 20;
+  --z-snap: 850;
+  --z-showcase: 860;
+  --z-menubar: 900;
+  --z-dock: 940;
+  --z-palette: 1100;
+  --z-toast: 1200;
+
+  --menubar-h: 42px;
+  --dock-h: 54px;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ── Obsidian Spatial Glass (Default) ── */
+:root,
+html[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg-void: #04070e;
+  --bg-grad-1: rgba(20, 62, 118, 0.34);
+  --bg-grad-2: rgba(14, 116, 144, 0.16);
+  --bg-grad-3: rgba(217, 119, 6, 0.08);
+  --grid-line: rgba(148, 197, 255, 0.045);
+
+  --glass-bg: rgba(9, 14, 25, 0.82);
+  --glass-bg-focused: rgba(10, 16, 29, 0.90);
+  --glass-bg-elevated: rgba(15, 23, 39, 0.92);
+  --glass-surface: rgba(255, 255, 255, 0.032);
+  --glass-surface-hover: rgba(255, 255, 255, 0.068);
+  --glass-inset: rgba(3, 6, 14, 0.66);
+  --glass-chrome: rgba(8, 13, 24, 0.86);
+
+  --border: rgba(148, 197, 255, 0.11);
+  --border-strong: rgba(148, 197, 255, 0.24);
+  --specular-top: rgba(255, 255, 255, 0.14);
+  --border-glow-rgb: 56, 232, 255;
+
+  --text-1: #f0f6fc;
+  --text-2: #9db2cc;
+  --text-3: #657c98;
+  --text-inv: #04070e;
+
+  --cyan: #38e8ff;
+  --cyan-soft: rgba(56, 232, 255, 0.13);
+  --cyan-border: rgba(56, 232, 255, 0.34);
+
+  --emerald: #2ee59d;
+  --emerald-soft: rgba(46, 229, 157, 0.13);
+  --emerald-border: rgba(46, 229, 157, 0.34);
+
+  --amber: #ffb454;
+  --amber-soft: rgba(255, 180, 84, 0.13);
+  --amber-border: rgba(255, 180, 84, 0.36);
+
+  --crimson: #ff4d6d;
+  --crimson-soft: rgba(255, 77, 109, 0.15);
+  --crimson-border: rgba(255, 77, 109, 0.42);
+
+  --shadow-window: 0 28px 72px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.06) inset;
+  --shadow-window-focused: 0 36px 96px rgba(0, 0, 0, 0.76), 0 0 42px rgba(56, 232, 255, 0.08), 0 1px 0 rgba(255, 255, 255, 0.14) inset;
+  --shadow-pill: 0 18px 46px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.1) inset;
+
+  --map-land: rgba(148, 197, 255, 0.24);
+  --map-bg: rgba(4, 9, 18, 0.72);
+  --terminal-bg: rgba(3, 6, 13, 0.86);
+  --terminal-fg: #d7e6f5;
+  --scrollbar-thumb: rgba(148, 197, 255, 0.22);
+}
+
+/* ── Titanium Studio Light ── */
+html[data-theme="studio"] {
+  color-scheme: light;
+  --bg-void: #e6ecf4;
+  --bg-grad-1: rgba(186, 214, 247, 0.72);
+  --bg-grad-2: rgba(207, 233, 242, 0.65);
+  --bg-grad-3: rgba(253, 230, 196, 0.45);
+  --grid-line: rgba(15, 23, 42, 0.055);
+
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-bg-focused: rgba(255, 255, 255, 0.94);
+  --glass-bg-elevated: rgba(248, 250, 253, 0.96);
+  --glass-surface: rgba(15, 23, 42, 0.042);
+  --glass-surface-hover: rgba(15, 23, 42, 0.085);
+  --glass-inset: rgba(226, 234, 244, 0.92);
+  --glass-chrome: rgba(255, 255, 255, 0.90);
+
+  --border: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.24);
+  --specular-top: rgba(255, 255, 255, 0.85);
+  --border-glow-rgb: 2, 132, 199;
+
+  --text-1: #0b1324;
+  --text-2: #3b4d68;
+  --text-3: #64748b;
+  --text-inv: #f8fafc;
+
+  --cyan: #0284c7;
+  --cyan-soft: rgba(2, 132, 199, 0.11);
+  --cyan-border: rgba(2, 132, 199, 0.30);
+
+  --emerald: #059669;
+  --emerald-soft: rgba(5, 150, 105, 0.11);
+  --emerald-border: rgba(5, 150, 105, 0.30);
+
+  --amber: #d97706;
+  --amber-soft: rgba(217, 119, 6, 0.12);
+  --amber-border: rgba(217, 119, 6, 0.32);
+
+  --crimson: #dc2626;
+  --crimson-soft: rgba(220, 38, 38, 0.12);
+  --crimson-border: rgba(220, 38, 38, 0.36);
+
+  --shadow-window: 0 22px 60px rgba(15, 23, 42, 0.13), 0 2px 8px rgba(15, 23, 42, 0.05), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+  --shadow-window-focused: 0 30px 80px rgba(15, 23, 42, 0.19), 0 0 0 1px rgba(2, 132, 199, 0.18), 0 1px 0 rgba(255, 255, 255, 1) inset;
+  --shadow-pill: 0 14px 36px rgba(15, 23, 42, 0.14), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
+
+  --map-land: rgba(15, 23, 42, 0.24);
+  --map-bg: #eef3f9;
+  --terminal-bg: #0c1424;
+  --terminal-fg: #e2ecf8;
+  --scrollbar-thumb: rgba(15, 23, 42, 0.2);
+}
+
+/* ── Global Surge Alert State ── */
+body.surge-active {
+  --border-glow-rgb: 255, 77, 109;
+}

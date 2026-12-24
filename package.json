@@ -1,0 +1,13 @@
+{
+  "name": "yasin-spatial-os",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "YA//OS 3.0 — Tactile Spatial OS Portfolio with Real Live Attack Telemetry Sensor",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  }
+}

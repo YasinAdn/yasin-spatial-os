@@ -1,0 +1,29 @@
+############################################################
+#                   YASIN ADNAN                            #
+#      IT SUPPORT & NETWORK INFRASTRUCTURE ENGINEER        #
+############################################################
+
+LOC : Karachi, Pakistan
+EDU : CCNA 200-301 @ Cisco Systems
+EXP : 5+ Years in Enterprise Banking Networks
+
+--- CONTACT DETAILS ---
+Email    : yaseenadnan2580@gmail.com
+Phone    : +92-300-2303760
+LinkedIn : https://www.linkedin.com/in/yasin-a-9b04502a9/
+WhatsApp : https://wa.me/923002303760
+
+--- CORE SKILLS ---
+- Cisco Routing & Switching, LAN/WAN Setup
+- VPN Tunneling & VoIP Administration
+- Wireshark Traffic Analysis & Network Audits
+- Windows/Linux System Administration & Helpdesk
+- Full-Stack Web Development (Three.js, GSAP, Supabase)
+
+--- FEATURED PROJECTS ---
+- MYnex Systems     : https://mynexsystems.com
+- SastaBuy          : https://sastabuy.vercel.app
+- Velocity Redesign : https://velocityredesign.vercel.app
+- Purple Flame Media: https://purpleflame.vercel.app
+
+Visit my full portfolio at https://yasinadnan1.vercel.app

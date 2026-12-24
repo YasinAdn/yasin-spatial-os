@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YA//OS 3.0 — Yasin Adnan · Spatial OS Portfolio &amp; Cyber Defense</title>
+  <meta name="description" content="Tactile Spatial OS portfolio for Yasin Adnan — Cisco CCNA Network Engineer, Cybersecurity Specialist, and Full-Stack WebGL Developer. Featuring interactive 3D Core-X1 hardware showcase and live attack telemetry SOC." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r186 Import Map -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/os.css" />
+  <link rel="stylesheet" href="css/apps.css" />
+</head>
+<body>
+  <!-- Ambient spatial gradient & micro-grid fallback -->
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <!-- Full-bleed WebGL 3D Core-X1 & Fresnel Defense Shield -->
+  <canvas id="spatial-canvas"></canvas>
+
+  <!-- Atmospheric vignette -->
+  <div class="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- Top Spatial Telemetry Menubar -->
+  <header class="menubar" role="banner">
+    <div class="mb-left">
+      <button type="button" class="mb-brand" id="mbBrandBtn" title="Reset Spatial Workspace">
+        <span class="mb-brand-mark">YA</span>
+        <span class="mb-brand-text">YA//OS <span class="mb-brand-ver">3.0</span></span>
+      </button>
+      <span class="mb-divider" aria-hidden="true"></span>
+      <span class="mb-active-app" id="mbActiveApp">SENTINEL</span>
+    </div>
+
+    <div class="mb-center">
+      <button type="button" class="defense-pill" id="defensePill" title="Open Sentinel SOC Live Attack Telemetry">
+        <span class="defense-dot"></span>
+        <span id="defenseText">STANDBY: 0 THREATS</span>
+        <span class="defense-rate tabular" id="defenseRate">0 BLOCKED</span>
+      </button>
+    </div>
+
+    <div class="mb-right">
+      <span class="mb-clock tabular" id="mbClock">--:--:-- PKT</span>
+      <button type="button" class="mb-btn mb-btn-tour" id="btnTour" title="Start 60s Interactive Guided Tour">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        <span class="mb-btn-tour-label">Tour</span>
+      </button>
+      <button type="button" class="mb-btn mb-btn-icon mb-btn-layout" id="btnTile" title="Tile Open Windows">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="8" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      </button>
+      <button type="button" class="mb-btn mb-btn-icon" id="btnAudio" title="Toggle Tactile Micro-Audio"></button>
+      <button type="button" class="mb-btn mb-btn-icon" id="btnTheme" title="Switch Atmosphere"></button>
+      <button type="button" class="mb-btn mb-btn-inspect" id="btnInspect" title="Inspect 3D Core-X1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        <span class="mb-btn-inspect-label">3D Inspect</span>
+      </button>
+      <button type="button" class="mb-btn mb-btn-cmd" id="btnCmd" title="Open Command Palette (⌘K)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span class="kbd-chip">⌘K</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Spatial Window Workspace -->
+  <main id="workspace" aria-label="Spatial OS Workspace"></main>
+
+  <!-- Magnetic Edge Snap Ghost -->
+  <div class="snap-ghost" id="snapGhost" aria-hidden="true"></div>
+
+  <!-- Option 1: 3D Hardware & Cisco Banking Topology Showcase HUD -->
+  <section class="showcase-hud" id="showcaseHud" aria-label="3D Hardware Showcase">
+    <div class="sh-hero">
+      <div class="sh-eyebrow" id="shEyebrow">MYNEX CORE-X1 // SPATIAL TELEMETRY NODE</div>
+      <h2 class="sh-title" id="shTitle">YASIN<br />ADNAN.</h2>
+      <p class="sh-sub" id="shSub">Anodized titanium network core wrapped in a reactive GLSL Fresnel defense shield. Engineered to represent 5+ years of banking infrastructure resilience, Cisco CCNA routing, and WebGL craft.</p>
+    </div>
+
+    <div class="sh-specs" id="showcaseSpecs"></div>
+
+    <aside class="sh-topo-inspector" id="topologyInspector" aria-label="Cisco Node Inspector"></aside>
+
+    <div class="sh-controls-bar">
+      <div class="sh-preset-row">
+        <button type="button" class="sh-pill active" data-stage-view="core">Core-X1 Hardware</button>
+        <button type="button" class="sh-pill" data-stage-view="topology">Cisco 3D Topology</button>
+        <span class="sh-sep" aria-hidden="true"></span>
+        <span class="sh-core-controls" id="shCoreControls">
+          <button type="button" class="sh-pill active" data-preset="overview">Overview</button>
+          <button type="button" class="sh-pill" data-preset="chassis">Chassis Core</button>
+          <button type="button" class="sh-pill" data-preset="shield">Defense Shield</button>
+          <button type="button" class="sh-pill" data-preset="matrix">Optical Matrix</button>
+          <button type="button" class="sh-pill danger" id="btnShowcaseWave">⚡ Live DoS Probe</button>
+        </span>
+        <span class="sh-topo-controls" id="shTopoControls" style="display:none;">
+          <button type="button" class="sh-pill danger" id="btnFailover">⚡ Simulate Link Failure (HSRP)</button>
+          <span class="sh-node-pills" id="topoNodePills"></span>
+        </span>
+      </div>
+      <div class="sh-hint" id="shHint">Drag to orbit · Scroll to zoom · Press Esc to return to Spatial OS</div>
+    </div>
+  </section>
+
+  <!-- 5-Step Interactive Guided Tour Banner -->
+  <aside class="tour-banner" id="tourBanner" aria-live="polite" aria-label="Guided Tour">
+    <div class="tour-meta">
+      <span class="tour-step-badge tabular" id="tourStepBadge">STEP 1 / 5</span>
+      <span class="tour-title" id="tourTitle">Dossier Identity</span>
+    </div>
+    <p class="tour-desc" id="tourDesc"></p>
+    <div class="tour-actions">
+      <button type="button" class="sh-pill" id="tourPrevBtn">Prev</button>
+      <button type="button" class="sh-pill active" id="tourNextBtn">Next</button>
+      <button type="button" class="sh-pill" id="tourAutoBtn">Auto</button>
+      <button type="button" class="sh-pill danger" id="tourExitBtn">Exit</button>
+    </div>
+  </aside>
+
+  <!-- Floating Magnetic Dock -->
+  <nav class="dock-wrap" aria-label="Application Dock">
+    <div class="dock" id="spatialDock"></div>
+  </nav>
+
+  <!-- Spotlight Command Palette (⌘K) -->
+  <div class="palette-backdrop" id="paletteBackdrop" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="palette-card">
+      <div class="palette-input-row">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" class="palette-input" id="paletteInput" placeholder="Jump to apps, 15 projects, SOC surge, 3D inspect..." autocomplete="off" />
+        <span class="kbd-chip">ESC</span>
+      </div>
+      <div class="palette-list" id="paletteList"></div>
+      <div class="palette-footer">
+        <span>↑↓ Navigate · ↵ Execute</span>
+        <span>YA//OS 3.0 Spotlight</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- Sub-Second Kernel Boot Splash (Once per session, skippable) -->
+  <div class="boot-splash" id="bootSplash" aria-hidden="true">
+    <div class="boot-card">
+      <div class="boot-brand"><span class="mb-brand-mark">YA</span><span>YA//OS 3.0</span></div>
+      <div class="boot-lines" id="bootLines">
+        <div class="boot-line">[OK] Initializing Spatial Glass Window Manager...</div>
+        <div class="boot-line">[OK] Loading Three.js Core-X1 + Cisco 3D Topology...</div>
+        <div class="boot-line">[OK] Mounting AES-256-GCM Web Crypto &amp; CIDR Labs...</div>
+        <div class="boot-line cyan">[OK] Sentinel SOC edge sensor ready. (Click or Esc to skip)</div>
+      </div>
+      <div class="boot-bar"><span id="bootBarFill"></span></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
