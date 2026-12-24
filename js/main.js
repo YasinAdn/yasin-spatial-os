@@ -232,6 +232,36 @@ adminFormEl?.addEventListener('submit', async (e) => {
   }
 });
 
+// 0b. Passive DevTools / Inspect-Element Canary Hooks & DOM Guard
+window.__internalConfig = Object.freeze({
+  debugEndpoint: '/api/internal-debug',
+  backupMirror: '/backup.sql',
+  stagingConfig: '/api/vault-staging',
+  role: 'guest',
+});
+
+window.unlockAdminDebug = async () => {
+  try {
+    await fetch('/api/internal-debug', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: 'devtools_console', detail: 'unlockAdminDebug()' }),
+    });
+  } catch {}
+  return { ok: false, message: 'Access denied (incident logged).' };
+};
+
+let domTamperReported = false;
+function reportDomTamper(detail) {
+  if (domTamperReported) return;
+  domTamperReported = true;
+  fetch('/api/internal-debug', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source: 'dom_tamper', detail }),
+  }).catch(() => {});
+}
+
 // 1. Initialize 3D Core-X1 hardware & Fresnel defense shield
 const scene3d = new SpatialScene(canvasEl);
 
@@ -355,6 +385,27 @@ mountCareerApp(wm.getBody('career'), appCtx);
 mountLabsApp(wm.getBody('labs'), appCtx);
 terminalApi = mountTerminalApp(wm.getBody('terminal'), appCtx);
 mountCommsApp(wm.getBody('comms'), appCtx);
+
+// Passive DOM guard: detects manual DevTools tampering on admin buttons while locked
+const guardedBtns = [
+  document.getElementById('socAdminBtn'),
+  document.getElementById('commsInboxBtn'),
+].filter(Boolean);
+if (guardedBtns.length && typeof MutationObserver !== 'undefined') {
+  const domGuard = new MutationObserver((mutations) => {
+    if (window.__yaAdmin?.authenticated) return;
+    for (const m of mutations) {
+      if (m.type === 'attributes' && m.attributeName === 'class') {
+        const el = m.target;
+        if (el.classList?.contains('unlocked')) {
+          el.classList.remove('unlocked');
+          reportDomTamper(el.id || 'admin_btn');
+        }
+      }
+    }
+  });
+  guardedBtns.forEach((el) => domGuard.observe(el, { attributes: true, attributeFilter: ['class'] }));
+}
 
 // 5. Render Floating Magnetic Dock
 function buildDock() {

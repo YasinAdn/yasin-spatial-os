@@ -68,6 +68,7 @@ export class TelemetryEngine {
     this._seenEventIds = new Set();
     this._activeOps = new Set();
     this.captures = [];
+    this.captureFilter = 'all';
     this._capturesLoaded = false;
     this._pollTimer = null;
     this._sseFailCount = 0;
@@ -328,6 +329,13 @@ export class TelemetryEngine {
       const delCapBtn = e.target.closest('[data-del-cap]');
       if (delCapBtn) {
         this._deleteCapture(Number(delCapBtn.dataset.delCap), delCapBtn);
+        return;
+      }
+      const capFilterBtn = e.target.closest('[data-cap-filter]');
+      if (capFilterBtn) {
+        this.captureFilter = capFilterBtn.dataset.capFilter || 'all';
+        this.sound.playClick();
+        this._renderInspector();
         return;
       }
       const banBtn = e.target.closest('[data-ban-ip]');
@@ -772,7 +780,7 @@ export class TelemetryEngine {
         if (data.event) this._ingestRealEvent(data.event);
         this.toast(`Real ping → HTTP ${r.status} (${ms} ms)`);
       } else if (kind === 'bot') {
-        r = await fetch(`/api/probe?agent=scanner&t=${Date.now()}`, {
+        r = await fetch(`/api/probe?agent=scanner&demo=1&t=${Date.now()}`, {
           headers: { 'X-Probe-Agent': 'sqlmap/1.7 (automated-scanner)' },
         });
         if (r.status === 404) throw new Error('offline');
@@ -780,7 +788,7 @@ export class TelemetryEngine {
         if (data.event) this._ingestRealEvent(data.event);
         this.toast(`Bot scanner probe → HTTP ${r.status}`, r.status === 403 ? 'danger' : 'normal');
       } else if (kind === 'sqli') {
-        r = await fetch(`/api/probe?id=1'%20OR%201=1--&t=${Date.now()}`);
+        r = await fetch(`/api/probe?id=1'%20OR%201=1--&demo=1&t=${Date.now()}`);
         if (r.status === 404) throw new Error('offline');
         const data = await r.json().catch(() => ({}));
         if (data.event) this._ingestRealEvent(data.event);
@@ -791,7 +799,7 @@ export class TelemetryEngine {
         let completed = 0;
         let limited = 0;
         const reqs = Array.from({ length: total }, (_, i) =>
-          fetch(`/api/probe?burst=${i}&t=${Date.now()}`)
+          fetch(`/api/probe?burst=${i}&demo=1&t=${Date.now()}`)
             .then(async (res) => {
               const data = await res.json().catch(() => ({}));
               completed++;
@@ -1228,36 +1236,58 @@ export class TelemetryEngine {
         `;
         return;
       }
+      const stageMeta = (stage) => {
+        if (stage === 'exfil_trapped') return { label: 'EXFIL TRAPPED', cls: 'blocked' };
+        if (stage === 'vault_breach') return { label: 'CTF BREACHED', cls: 'logged' };
+        if (stage === 'devtools_canary') return { label: 'DEVTOOLS', cls: 'blocked' };
+        if (stage === 'dom_tamper') return { label: 'DOM TAMPER', cls: 'blocked' };
+        if (stage === 'path_honeypot') return { label: 'PATH TRAP', cls: 'logged' };
+        if (stage === 'scanner_tool') return { label: 'SCANNER TOOL', cls: 'blocked' };
+        if (stage === 'payload_probe') return { label: 'PAYLOAD PROBE', cls: 'blocked' };
+        return { label: String(stage || 'EVENT').toUpperCase(), cls: 'logged' };
+      };
+      const matchFilter = (c) => {
+        if (this.captureFilter === 'devtools') return c.stage === 'devtools_canary' || c.stage === 'dom_tamper';
+        if (this.captureFilter === 'scanners') return c.stage === 'path_honeypot' || c.stage === 'scanner_tool' || c.stage === 'payload_probe';
+        if (this.captureFilter === 'ctf') return c.stage === 'vault_breach' || c.stage === 'exfil_trapped';
+        return true;
+      };
+      const filteredCaps = this.captures.filter(matchFilter);
       this.insTagEl.textContent = `${this.captures.length} TRAPPED`;
       this.inspectorEl.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
-          <span class="ins-k">KHI-VAULT HONEYPOT CAPTURES</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+          <div class="cap-filters">
+            <button type="button" class="chip cap-filter-chip ${this.captureFilter === 'all' ? 'active' : ''}" data-cap-filter="all">ALL</button>
+            <button type="button" class="chip cap-filter-chip ${this.captureFilter === 'devtools' ? 'active' : ''}" data-cap-filter="devtools">DEVTOOLS</button>
+            <button type="button" class="chip cap-filter-chip ${this.captureFilter === 'scanners' ? 'active' : ''}" data-cap-filter="scanners">SCANNERS</button>
+            <button type="button" class="chip cap-filter-chip ${this.captureFilter === 'ctf' ? 'active' : ''}" data-cap-filter="ctf">CTF</button>
+          </div>
           <button type="button" class="ins-inline-btn" id="socRefreshCapturesBtn">Refresh</button>
         </div>
         <div class="ins-block-list">
-          ${this.captures.length
-            ? this.captures.map((c) => {
+          ${filteredCaps.length
+            ? filteredCaps.map((c) => {
               const when = c.createdAt ? new Date(c.createdAt).toLocaleString() : '—';
               const loc = `${c.geo?.city || 'Unknown'} (${c.geo?.cc || 'EXT'}) · ${c.geo?.asn || 'PUBLIC-IP'}`;
-              const isExfil = c.stage === 'exfil_trapped';
+              const sm = stageMeta(c.stage);
               return `
                 <div class="cap-row">
                   <div class="cap-head">
                     <span class="ins-block-ip tabular">${this._escapeHtml(c.ip)}</span>
-                    <span class="ev-status ${isExfil ? 'blocked' : 'logged'}">${isExfil ? 'EXFIL TRAPPED' : 'BREACHED'}</span>
+                    <span class="ev-status ${sm.cls}">${this._escapeHtml(sm.label)}</span>
                   </div>
                   <div class="cap-meta">${this._escapeHtml(c.handle)} · ${this._escapeHtml(loc)}</div>
                   <div class="cap-meta">${this._escapeHtml(when)}${c.elapsedSec !== null ? ` · ${c.elapsedSec}s` : ''}</div>
                   <div class="cap-ua">${this._escapeHtml(c.ua)}</div>
                   <div class="cap-actions">
                     <button type="button" class="ins-inline-btn" data-copy-ip="${this._escapeHtml(c.ip)}">Copy IP</button>
-                    <button type="button" class="ins-inline-btn danger" data-ban-ip="${this._escapeHtml(c.ip)}" data-ban-reason="KHI-VAULT Honeypot">Ban IP</button>
+                    <button type="button" class="ins-inline-btn danger" data-ban-ip="${this._escapeHtml(c.ip)}" data-ban-reason="${this._escapeHtml(sm.label)}">Ban IP</button>
                     <button type="button" class="ins-inline-btn" data-del-cap="${Number(c.id)}">Delete</button>
                   </div>
                 </div>
               `;
             }).join('')
-            : `<div class="soc-empty-sub" style="padding:12px 4px;text-align:center;">${this._capturesLoaded ? 'No trapped challengers yet.' : 'Loading trapped captures...'}</div>`}
+            : `<div class="soc-empty-sub" style="padding:12px 4px;text-align:center;">${this._capturesLoaded ? 'No matching captures.' : 'Loading trapped captures...'}</div>`}
         </div>
       `;
       return;

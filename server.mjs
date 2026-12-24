@@ -13,6 +13,7 @@ import {
   getClientIp,
   getSnapshot,
   inspectAndRecord,
+  recordCustomSocEvent,
   setDefenseMode,
   banIp,
   unbanIp,
@@ -30,6 +31,7 @@ import {
 import {
   getVaultStagingPayload,
   handleVaultAuth,
+  recordCanaryCapture,
   listCaptures,
   deleteCapture,
 } from './lib/ctf.mjs';
@@ -337,6 +339,84 @@ const server = http.createServer(async (req, res) => {
       const domain = parsedUrl.searchParams.get('domain') || '';
       const result = await auditDomain(domain);
       sendJson(res, result.ok ? 200 : 400, result);
+      return;
+    }
+
+    if (pathname === '/api/internal-debug' && (req.method === 'GET' || req.method === 'POST')) {
+      const ip = getClientIp(req);
+      const rl = await checkEndpointRateLimit(ip, 'canary', 20, 60);
+      if (!rl.allowed) {
+        sendJson(res, 429, { ok: false, error: `Rate limit reached. Retry in ${rl.retryAfterSec}s.` });
+        return;
+      }
+      const body = req.method === 'POST' ? await readBodyJson(req) : {};
+      const source = String(body.source || parsedUrl.searchParams.get('source') || 'direct_probe').toLowerCase();
+      const detail = String(body.detail || parsedUrl.searchParams.get('detail') || rawUrl || '/api/internal-debug').slice(0, 64);
+
+      let stage = 'devtools_canary';
+      let handle = `code:${detail.slice(0, 32)}`;
+      let rule = 'canary[CODE-LEVEL] · decoy debug endpoint accessed';
+      if (source === 'dom_tamper') {
+        stage = 'dom_tamper';
+        handle = `devtools:dom_tamper (${detail.slice(0, 24)})`;
+        rule = 'canary[DOM-GUARD] · client-side admin DOM tampering detected';
+      } else if (source === 'devtools_console') {
+        stage = 'devtools_canary';
+        handle = `devtools:console (${detail.slice(0, 24)})`;
+        rule = 'canary[DEVTOOLS] · decoy console helper invoked';
+      }
+
+      const rec = await recordCustomSocEvent(req, {
+        code: 'CODE_CANARY_TRAP',
+        label: 'Code / DevTools Honeypot Triggered',
+        category: 'probes',
+        severity: 'critical',
+        mitre: 'T1592',
+        path: rawUrl || '/api/internal-debug',
+        statusCode: 403,
+        blocked: true,
+        statusLabel: 'CANARY',
+        action: 'Logged to Admin Captures',
+        rule,
+        surgeMs: 4000,
+      });
+
+      const cap = await recordCanaryCapture({
+        handle,
+        stage,
+        ip: rec.ip,
+        geo: rec.geo,
+        ua: rec.ua,
+        headers: rec.headers,
+      });
+
+      if (rec.event) {
+        const snap = await refreshSnapshot(true);
+        broadcast('event', {
+          event: rec.event,
+          stats: {
+            storage: snap.storage,
+            totalRequests: snap.totalRequests,
+            totalAttacks: snap.totalAttacks,
+            totalBlocked: snap.totalBlocked,
+            activeConnections,
+            meanResponseMs: snap.meanResponseMs,
+            surgeActive: snap.surgeActive,
+            breakdown: snap.breakdown,
+            activeBlocks: snap.activeBlocks,
+            inboundSeries: snap.inboundSeries,
+            blockedSeries: snap.blockedSeries,
+          },
+        });
+      }
+
+      sendJson(res, 403, {
+        ok: false,
+        error: 'Forbidden: access logged by Sentinel SOC',
+        node: 'KHI-CORE-01',
+        captureRef: cap.captureRef,
+        event: rec.event,
+      });
       return;
     }
 

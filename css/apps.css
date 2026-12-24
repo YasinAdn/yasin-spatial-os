@@ -2526,6 +2526,15 @@
   flex-wrap: wrap;
   margin-top: 3px;
 }
+.cap-filters {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cap-filter-chip {
+  padding: 2px 7px;
+  font-size: 8.5px;
+}
 .soc-ins-tabs {
   flex-wrap: wrap;
 }
