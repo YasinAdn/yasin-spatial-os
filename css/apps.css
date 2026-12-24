@@ -385,6 +385,10 @@
   margin-right: 2px;
 }
 .probe-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 3px 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
@@ -394,7 +398,67 @@
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.03em;
-  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+.probe-btn.is-busy,
+.seg-btn.is-busy,
+.ins-inline-btn.is-busy {
+  opacity: 0.78;
+  pointer-events: none;
+  cursor: wait;
+}
+.soc-spinner {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  animation: yaSpin 0.65s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes yaSpin {
+  to { transform: rotate(360deg); }
+}
+.soc-activity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--cyan-border);
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.soc-activity-pill[hidden] {
+  display: none !important;
+}
+.soc-activity-pill.tone-amber {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.soc-activity-pill.tone-crimson {
+  border-color: var(--crimson-border);
+  background: var(--crimson-soft);
+  color: var(--crimson);
+}
+.soc-map-hud.is-deploying {
+  border-color: var(--cyan-border);
+  color: var(--cyan);
+}
+.soc-map-hud.is-deploying.tone-amber {
+  border-color: var(--amber-border);
+  color: var(--amber);
+}
+.soc-map-hud.is-deploying.tone-crimson {
+  border-color: var(--crimson-border);
+  color: var(--crimson);
 }
 .probe-btn:hover {
   color: var(--cyan);
@@ -445,6 +509,10 @@
   border: 1px solid var(--border);
 }
 .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   padding: 4px 8px;
   border-radius: 7px;
   font-family: var(--font-mono);

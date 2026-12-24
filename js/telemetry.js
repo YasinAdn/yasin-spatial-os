@@ -66,6 +66,7 @@ export class TelemetryEngine {
     this.theme = 'obsidian';
     this.inspectorTab = 'summary'; // 'summary' | 'raw' | 'blocks'
     this._seenEventIds = new Set();
+    this._activeOps = new Set();
     this._pollTimer = null;
     this._sseFailCount = 0;
     this.stats = {
@@ -138,6 +139,7 @@ export class TelemetryEngine {
           <button type="button" class="probe-btn warn" data-probe="bot">Bot</button>
           <button type="button" class="probe-btn warn" data-probe="sqli">SQLi</button>
           <button type="button" class="probe-btn danger" data-probe="dos">DoS Burst</button>
+          <span class="soc-activity-pill" id="socActivityPill" aria-live="polite" hidden><span class="soc-spinner"></span><span id="socActivityText"></span></span>
           <button type="button" class="probe-btn export" id="socExportJson" title="Download JSON Incident Report">JSON</button>
           <button type="button" class="probe-btn export" id="socExportCsv" title="Download CSV Incident Report">CSV</button>
           <button type="button" class="probe-btn muted" id="socClearBtn">Clear</button>
@@ -228,6 +230,8 @@ export class TelemetryEngine {
     this.exportCsvBtn = this.container.querySelector('#socExportCsv');
     this.clearBtn = this.container.querySelector('#socClearBtn');
     this.adminBtn = this.container.querySelector('#socAdminBtn');
+    this.activityPill = this.container.querySelector('#socActivityPill');
+    this.activityText = this.container.querySelector('#socActivityText');
   }
 
   _bindEvents() {
@@ -276,12 +280,12 @@ export class TelemetryEngine {
     this.inspectorEl.addEventListener('click', (e) => {
       const banBtn = e.target.closest('[data-ban-ip]');
       if (banBtn) {
-        this.banIp(banBtn.dataset.banIp, banBtn.dataset.banReason || 'Manual SOC Block');
+        this.banIp(banBtn.dataset.banIp, banBtn.dataset.banReason || 'Manual SOC Block', true, banBtn);
         return;
       }
       const unbanBtn = e.target.closest('[data-unban-ip]');
       if (unbanBtn) {
-        this.unbanIp(unbanBtn.dataset.unbanIp);
+        this.unbanIp(unbanBtn.dataset.unbanIp, true, unbanBtn);
         return;
       }
       const copyFrameBtn = e.target.closest('#socCopyRawFrame');
@@ -301,8 +305,9 @@ export class TelemetryEngine {
         e.preventDefault();
         const input = this.inspectorEl.querySelector('#socBanIpInput');
         const reasonEl = this.inspectorEl.querySelector('#socBanReasonInput');
+        const submitBtn = e.target.querySelector('button[type="submit"]');
         if (input && input.value.trim()) {
-          this.banIp(input.value.trim(), reasonEl?.value.trim() || 'Manual SOC Block');
+          this.banIp(input.value.trim(), reasonEl?.value.trim() || 'Manual SOC Block', true, submitBtn);
         }
       }
     });
@@ -543,10 +548,100 @@ export class TelemetryEngine {
     });
   }
 
+  _setActionStatus(text = '', tone = 'cyan') {
+    if (this.activityPill && this.activityText) {
+      if (text) {
+        this.activityText.textContent = text;
+        this.activityPill.className = `soc-activity-pill tone-${tone}`;
+        this.activityPill.hidden = false;
+      } else {
+        this.activityPill.hidden = true;
+        this.activityText.textContent = '';
+      }
+    }
+    if (this.mapStateEl) {
+      if (text) {
+        this.mapStateEl.textContent = text.toUpperCase();
+        this.mapStateEl.className = `soc-map-hud hud-tr is-deploying tone-${tone}`;
+        this.mapStateEl.style.color = '';
+      } else {
+        this.mapStateEl.className = 'soc-map-hud hud-tr';
+        this._updateKPIs();
+      }
+    }
+  }
+
+  _setBtnBusy(btn, busy, busyLabel = null) {
+    if (!btn || !btn.isConnected) return;
+    if (busy) {
+      if (!btn.dataset.origLabel) btn.dataset.origLabel = btn.textContent.trim();
+      btn.disabled = true;
+      btn.classList.add('is-busy');
+      const spin = document.createElement('span');
+      spin.className = 'soc-spinner';
+      const txt = document.createElement('span');
+      txt.textContent = busyLabel || btn.dataset.origLabel;
+      btn.replaceChildren(spin, txt);
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('is-busy');
+      if (btn.dataset.origLabel) {
+        btn.textContent = btn.dataset.origLabel;
+      }
+    }
+  }
+
+  _updateBtnBusyLabel(btn, label) {
+    if (!btn || !btn.isConnected) return;
+    const span = btn.querySelector('span:last-child');
+    if (span) span.textContent = label;
+  }
+
+  _spawnLaunchRipple(tone = 'cyan') {
+    const color = tone === 'crimson'
+      ? (this.theme === 'studio' ? '#dc2626' : '#ff4d6d')
+      : tone === 'amber'
+        ? (this.theme === 'studio' ? '#d97706' : '#ffb454')
+        : (this.theme === 'studio' ? '#0284c7' : '#38e8ff');
+    this.ripples.push({ r: 4, alpha: 0.9, color });
+    if (this.ripples.length > 16) this.ripples.shift();
+    this._lastIdleDraw = 0;
+  }
+
+  _ingestRealEvent(ev) {
+    if (!ev || !ev.id || this._seenEventIds.has(ev.id)) return;
+    this._seenEventIds.add(ev.id);
+    this.events.unshift(ev);
+    if (this.events.length > 40) this.events.pop();
+    if (!this.selectedEventId) this.selectedEventId = ev.id;
+
+    // Mirror real server-confirmed event immediately into KPIs & sparkline
+    this.stats.totalRequests = (this.stats.totalRequests || 0) + 1;
+    const isAttack = ev.category !== 'ping' || ev.code === 'PING_FLOOD';
+    if (isAttack) this.stats.totalAttacks = (this.stats.totalAttacks || 0) + 1;
+    if (ev.blocked) this.stats.totalBlocked = (this.stats.totalBlocked || 0) + 1;
+    if (!this.stats.breakdown) this.stats.breakdown = { ping: 0, bots: 0, probes: 0, dos: 0, ddos: 0 };
+    if (ev.category in this.stats.breakdown) {
+      this.stats.breakdown[ev.category] = (this.stats.breakdown[ev.category] || 0) + 1;
+    }
+    this.inboundSeries[59] = (this.inboundSeries[59] || 0) + 1;
+    if (ev.blocked) this.blockedSeries[59] = (this.blockedSeries[59] || 0) + 1;
+
+    this._prependEventRow(ev);
+    this._spawnVisualArc(ev);
+    this._updateKPIs();
+    this._drawSparkline();
+    this._renderInspector();
+    this._emitStatus();
+  }
+
   async setDefenseMode(mode, allowPrompt = true) {
     const prevMode = this.mode;
+    const modeBtn = this.container.querySelector(`.seg-btn[data-mode="${mode}"]`);
     this.sound.playClick();
     if (this.online) {
+      if (modeBtn) modeBtn.classList.add('is-busy');
+      this._setActionStatus(`Applying ${mode.toUpperCase()} policy...`, 'cyan');
       try {
         const r = await fetch('/api/defense-mode', {
           method: 'POST',
@@ -554,6 +649,7 @@ export class TelemetryEngine {
           body: JSON.stringify({ mode }),
         });
         if (r.status === 401) {
+          this._setActionStatus('');
           if (allowPrompt && window.__yaAdmin) {
             const ok = await window.__yaAdmin.promptLogin('Admin unlock required to change defense mode.');
             if (ok) return this.setDefenseMode(mode, false);
@@ -574,6 +670,9 @@ export class TelemetryEngine {
         this.mode = prevMode;
         this._syncModeButtons();
         return;
+      } finally {
+        if (modeBtn) modeBtn.classList.remove('is-busy');
+        this._setActionStatus('');
       }
     }
     this.mode = mode;
@@ -584,47 +683,91 @@ export class TelemetryEngine {
   }
 
   async runLiveTest(kind) {
+    if (this._activeOps.has(kind)) return;
+    this._activeOps.add(kind);
+    const btn = this.container.querySelector(`[data-probe="${kind}"]`);
+    const meta = {
+      ping: { btn: 'Pinging...', status: 'Sending real HTTP echo ping...', tone: 'cyan' },
+      bot: { btn: 'Deploying...', status: 'Deploying sqlmap bot scanner probe...', tone: 'amber' },
+      sqli: { btn: 'Injecting...', status: "Deploying SQLi payload (' OR 1=1)...", tone: 'amber' },
+      dos: { btn: 'Burst 0/18', status: 'Deploying 18× DoS flood (0/18)...', tone: 'crimson' },
+    }[kind] || { btn: 'Sending...', status: `Deploying ${kind} probe...`, tone: 'cyan' };
+
     this.sound.playClick();
+    this._setBtnBusy(btn, true, meta.btn);
+    this._setActionStatus(meta.status, meta.tone);
+    this._spawnLaunchRipple(meta.tone);
+
     try {
       let r;
       if (kind === 'ping') {
         const t0 = performance.now();
         r = await fetch(`/api/ping?t=${Date.now()}`);
         if (r.status === 404) throw new Error('offline');
+        const data = await r.json().catch(() => ({}));
         const ms = (performance.now() - t0).toFixed(1);
+        if (data.event) this._ingestRealEvent(data.event);
         this.toast(`Real ping → HTTP ${r.status} (${ms} ms)`);
       } else if (kind === 'bot') {
         r = await fetch(`/api/probe?agent=scanner&t=${Date.now()}`, {
           headers: { 'X-Probe-Agent': 'sqlmap/1.7 (automated-scanner)' },
         });
         if (r.status === 404) throw new Error('offline');
+        const data = await r.json().catch(() => ({}));
+        if (data.event) this._ingestRealEvent(data.event);
         this.toast(`Bot scanner probe → HTTP ${r.status}`, r.status === 403 ? 'danger' : 'normal');
       } else if (kind === 'sqli') {
         r = await fetch(`/api/probe?id=1'%20OR%201=1--&t=${Date.now()}`);
         if (r.status === 404) throw new Error('offline');
+        const data = await r.json().catch(() => ({}));
+        if (data.event) this._ingestRealEvent(data.event);
         this.toast(`SQLi payload probe → HTTP ${r.status}`, r.status === 403 ? 'danger' : 'normal');
       } else if (kind === 'dos') {
         this.sound.playSurgeAlert();
-        const reqs = Array.from({ length: 18 }, (_, i) =>
-          fetch(`/api/probe?burst=${i}&t=${Date.now()}`).then((res) => res.status).catch(() => 0)
+        const total = 18;
+        let completed = 0;
+        let limited = 0;
+        const reqs = Array.from({ length: total }, (_, i) =>
+          fetch(`/api/probe?burst=${i}&t=${Date.now()}`)
+            .then(async (res) => {
+              const data = await res.json().catch(() => ({}));
+              completed++;
+              if (res.status === 429) limited++;
+              this._updateBtnBusyLabel(btn, `Burst ${completed}/${total}`);
+              this._setActionStatus(`DoS flood in flight (${completed}/${total} · ${limited} blocked)...`, 'crimson');
+              if (data.event) this._ingestRealEvent(data.event);
+              return res.status;
+            })
+            .catch(() => {
+              completed++;
+              this._updateBtnBusyLabel(btn, `Burst ${completed}/${total}`);
+              return 0;
+            })
         );
         const results = await Promise.all(reqs);
         if (results.every((s) => s === 0 || s === 404)) throw new Error('offline');
-        const limited = results.filter((s) => s === 429).length;
-        this.toast(`Real DoS burst: ${reqs.length} sent · ${limited} rate-limited (429)`, limited > 0 ? 'danger' : 'normal');
+        this.toast(`Real DoS burst: ${total} sent · ${limited} rate-limited (429)`, limited > 0 ? 'danger' : 'normal');
       }
       if (!this.online) {
         const ok = await this._fetchSnapshot();
         if (ok) this._connectSSE();
+      } else if (this.transport !== 'sse') {
+        this._fetchSnapshot({ detectNew: true });
       }
     } catch {
       this._setOffline();
       this.toast("Live sensor offline — run 'npm start' inside yasin-spatial-os to enable live probes", 'danger');
+    } finally {
+      this._activeOps.delete(kind);
+      this._setBtnBusy(btn, false);
+      this._setActionStatus('');
     }
   }
 
-  async banIp(ip, reason = 'Manual SOC Block', allowPrompt = true) {
+  async banIp(ip, reason = 'Manual SOC Block', allowPrompt = true, triggerBtn = null) {
     this.sound.playClick();
+    this._setBtnBusy(triggerBtn, true, 'Banning...');
+    this._setActionStatus(`Adding ACL deny rule for ${ip}...`, 'crimson');
     try {
       const r = await fetch('/api/ban', {
         method: 'POST',
@@ -632,9 +775,10 @@ export class TelemetryEngine {
         body: JSON.stringify({ action: 'ban', ip, reason }),
       });
       if (r.status === 401) {
+        this._setActionStatus('');
         if (allowPrompt && window.__yaAdmin) {
           const ok = await window.__yaAdmin.promptLogin(`Admin unlock required to ban ${ip}.`);
-          if (ok) return this.banIp(ip, reason, false);
+          if (ok) return this.banIp(ip, reason, false, triggerBtn);
         }
         return;
       }
@@ -649,11 +793,16 @@ export class TelemetryEngine {
       this.toast(`Banned ${data.ip} (persistent ACL)`, 'danger');
     } catch {
       this.toast('Sensor unreachable for ban action', 'danger');
+    } finally {
+      this._setBtnBusy(triggerBtn, false);
+      this._setActionStatus('');
     }
   }
 
-  async unbanIp(ip, allowPrompt = true) {
+  async unbanIp(ip, allowPrompt = true, triggerBtn = null) {
     this.sound.playClick();
+    this._setBtnBusy(triggerBtn, true, 'Unbanning...');
+    this._setActionStatus(`Removing ACL deny rule for ${ip}...`, 'cyan');
     try {
       const r = await fetch('/api/ban', {
         method: 'POST',
@@ -661,9 +810,10 @@ export class TelemetryEngine {
         body: JSON.stringify({ action: 'unban', ip }),
       });
       if (r.status === 401) {
+        this._setActionStatus('');
         if (allowPrompt && window.__yaAdmin) {
           const ok = await window.__yaAdmin.promptLogin(`Admin unlock required to unban ${ip}.`);
-          if (ok) return this.unbanIp(ip, false);
+          if (ok) return this.unbanIp(ip, false, triggerBtn);
         }
         return;
       }
@@ -678,6 +828,9 @@ export class TelemetryEngine {
       this.toast(`Unbanned ${data.ip}`);
     } catch {
       this.toast('Sensor unreachable for unban action', 'danger');
+    } finally {
+      this._setBtnBusy(triggerBtn, false);
+      this._setActionStatus('');
     }
   }
 
@@ -726,9 +879,12 @@ export class TelemetryEngine {
   async clearLogs(allowPrompt = true) {
     this.sound.playClick();
     if (this.online) {
+      this._setBtnBusy(this.clearBtn, true, 'Clearing...');
+      this._setActionStatus('Resetting Neon telemetry...', 'amber');
       try {
         const r = await fetch('/api/telemetry/clear', { method: 'POST' });
         if (r.status === 401) {
+          this._setActionStatus('');
           if (allowPrompt && window.__yaAdmin) {
             const ok = await window.__yaAdmin.promptLogin('Admin unlock required to reset telemetry.');
             if (ok) return this.clearLogs(false);
@@ -744,7 +900,11 @@ export class TelemetryEngine {
         this.ripples.length = 0;
         if (data.snapshot) this._applySnapshot(data.snapshot);
         this.toast('Live telemetry counters & blocklist reset to 0');
-      } catch {}
+      } catch {
+      } finally {
+        this._setBtnBusy(this.clearBtn, false);
+        this._setActionStatus('');
+      }
     } else {
       this.events = [];
       this.selectedEventId = null;
